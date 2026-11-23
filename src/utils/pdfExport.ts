@@ -1899,7 +1899,19 @@ export async function exportMapWithFiltersPdf(
         6: { halign: 'center', cellWidth: 14 },
         7: { halign: 'center', cellWidth: 13 },
         8: { halign: 'center', cellWidth: 16 },
-        9: { halign: 'center', fontSize: 5.1, cellWidth: 15 }, // Condição (fonte ligeiramente menor)
+        9: {
+          halign: 'center',
+          valign: 'middle',
+          fontSize: 4.6,
+          cellWidth: 16,
+          cellPadding: { top: 1.2, right: 0.8, bottom: 1.2, left: 0.8 },
+        }, // Condição (fonte reduzida e centralização em linha única)
+      },
+      didParseCell: (hookData) => {
+        if (hookData.column.index === 9) {
+          hookData.cell.styles.halign = 'center';
+          hookData.cell.styles.valign = 'middle';
+        }
       },
       margin: { left: 10, right: 10, top: 30, bottom: 18 },
     });

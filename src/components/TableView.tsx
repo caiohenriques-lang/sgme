@@ -483,7 +483,7 @@ export const TableView: React.FC<TableViewProps> = ({ records, onSelectRecord, o
               {/* 11. CONDIÇÃO */}
               <th
                 onClick={() => handleSort('CONDIÇÃO')}
-                className="w-[6%] py-2.5 px-1 cursor-pointer hover:bg-slate-200 transition-colors text-center"
+                className="w-[7.5%] min-w-[78px] py-2.5 px-0.5 cursor-pointer hover:bg-slate-200 transition-colors text-center whitespace-nowrap"
               >
                 <div className="flex items-center justify-center gap-0.5">
                   <span>Condição</span>
@@ -589,14 +589,14 @@ export const TableView: React.FC<TableViewProps> = ({ records, onSelectRecord, o
                   </td>
 
                   {/* 11. CONDIÇÃO */}
-                  <td className="py-1.5 px-1 text-slate-600 text-center truncate text-[10px]">
+                  <td className="py-1.5 px-0.5 text-slate-600 text-center align-middle whitespace-nowrap text-[9px]">
                     {r.CONDIÇÃO ? (
                       r.CONDIÇÃO.toLowerCase().includes('relocação') || r.CONDIÇÃO.toLowerCase().includes('relocacao') ? (
-                        <span className="inline-block px-1 py-0.5 rounded-full font-medium text-[9.5px] bg-purple-100 text-purple-800 border border-purple-200/80 truncate max-w-full">
+                        <span className="inline-block px-1.5 py-0.5 rounded-full font-medium text-[8.5px] bg-purple-100 text-purple-800 border border-purple-200/80 whitespace-nowrap">
                           {r.CONDIÇÃO}
                         </span>
                       ) : (
-                        r.CONDIÇÃO
+                        <span className="inline-block whitespace-nowrap">{r.CONDIÇÃO}</span>
                       )
                     ) : (
                       '-'

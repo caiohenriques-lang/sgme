@@ -6,15 +6,25 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.99';
-export const BUILD_DATE = '26/10/2026';
+export const APP_VERSION = 'v3.7.100';
+export const BUILD_DATE = '23/11/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
+  {
+    version: 'v3.7.100',
+    date: '23/11/2026',
+    tag: 'Ajuste Visual da Coluna Condição',
+    isLatest: true,
+    changes: [
+      'PDF do Monitoramento Espacial (src/utils/pdfExport.ts): Reduzido discretamente o tamanho da fonte da coluna CONDIÇÃO para 4.6pt (com largura de 16mm e padding horizontal de 0.8mm) e reforçada a centralização horizontal e vertical (halign: center, valign: middle) no cabeçalho e nas células, garantindo a exibição integral de termos como "SUBSTITUIÇÃO" em uma única linha sem quebras nem truncamento.',
+      'Tabela Abaixo do Mapa (src/components/TableView.tsx): Removido o truncamento (truncate) da coluna CONDIÇÃO, ajustada a fonte para 9px (8.5px no selo de Relocação), largura para 7.5% (min-w-[78px]) com padding horizontal enxuto (px-0.5), centralização completa (text-center align-middle) e whitespace-nowrap no cabeçalho e nas células para exibir "SUBSTITUIÇÃO" por completo em linha única.',
+      'Preservação Estrita: Mantidos inalterados o mapa, zoom, foco cartográfico, filtros, dados, exportações diversas, modal e demais colunas da tabela.'
+    ]
+  },
   {
     version: 'v3.7.99',
     date: '26/10/2026',
     tag: 'Foco Cartográfico pela Lista do Monitoramento Espacial',
-    isLatest: true,
     changes: [
       'Foco Cartográfico Automático pela Tabela Abaixo do Mapa (MapView.tsx & TableView.tsx & App.tsx): Ao clicar em qualquer linha da tabela Lista de Equipamentos integrada no Monitoramento Espacial, caso o registro possua coordenadas geográficas válidas, o mapa realiza um deslocamento e aproximação suave (flyTo) em zoom 18 com animação fluida (0.8s) diretamente para a localização do equipamento selecionado.',
       'Abertura Concomitante da Ficha e Preservação de Posição: A abertura do modal de ficha completa do equipamento (EquipmentDetailModal) ocorre normalmente em conjunto com a animação cartográfica. Ao fechar a ficha, o mapa preserva com fidelidade a posição e o nível de zoom focado, sem reset indevido para a visão geral.',
