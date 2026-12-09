@@ -184,19 +184,21 @@ export const AfericoesView: React.FC<AfericoesViewProps> = ({ records, onSelectR
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  // 1. Filtro fixo de equipamentos: estritamente TIPO = CEV e CONTRATO = 2740/24
+  // 1. Filtro fixo e permanente de equipamentos: estritamente TIPO = CEV, CONTRATO = 2740/24 e SITUAÇÃO = Em operação
   const cevRecords = useMemo(() => {
     return records.filter((r) => {
       const tipo = (r.TIPO || '').trim().toUpperCase();
       const contrato = (r.CONTRATO || '').trim();
+      const sit = (r.Situação || '').toLowerCase().trim();
 
       const isCev = tipo === 'CEV';
       const is2740 =
         contrato === '2740/24' ||
         contrato === 'CT 2740/24' ||
         contrato === '2740/2024';
+      const isEmOperacao = sit.includes('operação') || sit.includes('operacao');
 
-      return isCev && is2740;
+      return isCev && is2740 && isEmOperacao;
     });
   }, [records]);
 

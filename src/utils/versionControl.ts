@@ -6,15 +6,25 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.100';
-export const BUILD_DATE = '23/11/2026';
+export const APP_VERSION = 'v3.7.101';
+export const BUILD_DATE = '09/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
+  {
+    version: 'v3.7.101',
+    date: '09/12/2026',
+    tag: 'Controle de Aferições Restrito a Equipamentos em Operação',
+    isLatest: true,
+    changes: [
+      'Filtro Estrutural Fixo no Controle de Aferições (src/components/AfericoesView.tsx): Adicionada a restrição permanente e interna para considerar exclusivamente equipamentos com Situação "Em operação", em conjunto com TIPO = CEV e CONTRATO = 2740/24, reutilizando a regra oficial de normalização adotada no restante do Portal ((r.Situação || "").toLowerCase().trim() com inclusão de "operação" ou "operacao").',
+      'Isolamento de Equipamentos Fora de Operação: Registros em implantação, relocação ou outros status distintos de Em operação são descartados na formação da base inicial da aba, refletindo automaticamente nos contadores, paginação e listagem sem exibição de controles adicionais na interface.',
+      'Preservação Integral: Mantidas intactas a lógica de cálculo e classificação de Prazo, badges de vencimento, destaque de linha vermelha para vencidos, busca geral, ordenação, paginação, colunas e modal de ficha do equipamento.'
+    ]
+  },
   {
     version: 'v3.7.100',
     date: '23/11/2026',
     tag: 'Ajuste Visual da Coluna Condição',
-    isLatest: true,
     changes: [
       'PDF do Monitoramento Espacial (src/utils/pdfExport.ts): Reduzido discretamente o tamanho da fonte da coluna CONDIÇÃO para 4.6pt (com largura de 16mm e padding horizontal de 0.8mm) e reforçada a centralização horizontal e vertical (halign: center, valign: middle) no cabeçalho e nas células, garantindo a exibição integral de termos como "SUBSTITUIÇÃO" em uma única linha sem quebras nem truncamento.',
       'Tabela Abaixo do Mapa (src/components/TableView.tsx): Removido o truncamento (truncate) da coluna CONDIÇÃO, ajustada a fonte para 9px (8.5px no selo de Relocação), largura para 7.5% (min-w-[78px]) com padding horizontal enxuto (px-0.5), centralização completa (text-center align-middle) e whitespace-nowrap no cabeçalho e nas células para exibir "SUBSTITUIÇÃO" por completo em linha única.',
