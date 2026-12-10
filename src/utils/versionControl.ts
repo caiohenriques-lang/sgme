@@ -6,15 +6,25 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.101';
-export const BUILD_DATE = '09/12/2026';
+export const APP_VERSION = 'v3.7.102';
+export const BUILD_DATE = '10/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
+  {
+    version: 'v3.7.102',
+    date: '10/12/2026',
+    tag: 'Correção da Primeira Carga de Dados e Contagens Dinâmicas de Condição',
+    isLatest: true,
+    changes: [
+      'Gestão Contratual Sem Dados Antigos na Primeira Carga (src/components/GestaoContratualView.tsx & src/services/contractService.ts): Removida a inicialização síncrona com o snapshot estático INITIAL_CONTROLE_GERAL_DATA (que exibia valores anteriores como 71 / AGUARDANDO na 6ª OS do CT 2740/2024 e totalizadores antigos antes da resposta da planilha). Na primeira carga da sessão, os cards e tabelas exibem placeholders neutros ("—") e skeleton até o recebimento dos dados atuais.',
+      'Preservação da Atualização em Segundo Plano e Modo Offline Explícito: Após a primeira carga concluída, novas atualizações mantêm os dados em tela com o indicador "Atualizando..." e substituem silenciosamente. Em caso de falha de rede com uso de fallback/cache local, é exibido aviso explícito de "Dados offline / última atualização conhecida" (aplicado também em dataService.ts com cache-busting e ETransitoChartCard.tsx).',
+      'Contagens Dinâmicas no Filtro Compartilhado CONDIÇÃO (src/App.tsx & src/components/FilterBar.tsx): O seletor de Condição (rotulado SITUAÇÃO) agora calcula contagens facetadas em tempo real respeitando todos os demais filtros ativos (exceto a própria condição), exibindo "Todas (N)" e cada condição real descoberta na planilha com sua contagem atual, preservando inclusive opções com "(0)" no recorte.'
+    ]
+  },
   {
     version: 'v3.7.101',
     date: '09/12/2026',
     tag: 'Controle de Aferições Restrito a Equipamentos em Operação',
-    isLatest: true,
     changes: [
       'Filtro Estrutural Fixo no Controle de Aferições (src/components/AfericoesView.tsx): Adicionada a restrição permanente e interna para considerar exclusivamente equipamentos com Situação "Em operação", em conjunto com TIPO = CEV e CONTRATO = 2740/24, reutilizando a regra oficial de normalização adotada no restante do Portal ((r.Situação || "").toLowerCase().trim() com inclusão de "operação" ou "operacao").',
       'Isolamento de Equipamentos Fora de Operação: Registros em implantação, relocação ou outros status distintos de Em operação são descartados na formação da base inicial da aba, refletindo automaticamente nos contadores, paginação e listagem sem exibição de controles adicionais na interface.',

@@ -108,17 +108,22 @@ export function parseCoordinates(coordStr?: string): { lat?: number; lng?: numbe
 export async function fetchEquipmentData(): Promise<{
   records: EquipmentRecord[];
   lastUpdated: Date;
+  isOfflineFallback?: boolean;
 }> {
   let csvText = '';
+  const cacheBust = Date.now();
+  const bustedSheetUrl = SHEET_CSV_URL.includes('?')
+    ? `${SHEET_CSV_URL}&_cb=${cacheBust}`
+    : `${SHEET_CSV_URL}?_cb=${cacheBust}`;
   const urls = [
-    SHEET_CSV_URL,
-    `https://corsproxy.io/?${encodeURIComponent(SHEET_CSV_URL)}`,
-    `https://api.allorigins.win/raw?url=${encodeURIComponent(SHEET_CSV_URL)}`
+    bustedSheetUrl,
+    `https://corsproxy.io/?${encodeURIComponent(bustedSheetUrl)}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(bustedSheetUrl)}`
   ];
 
   for (const url of urls) {
     try {
-      const response = await fetch(url);
+      const response = await fetch(url, { cache: 'no-store' });
       if (response.ok) {
         const text = await response.text();
         if (text && text.includes('CONTRATO')) {
@@ -141,6 +146,7 @@ export async function fetchEquipmentData(): Promise<{
           return {
             records: parsed.records,
             lastUpdated: new Date(parsed.lastUpdated || Date.now()),
+            isOfflineFallback: true,
           };
         }
       } catch (cacheErr) {
@@ -267,7 +273,8 @@ export async function fetchEquipmentData(): Promise<{
 
         resolve({
           records,
-          lastUpdated: new Date()
+          lastUpdated: new Date(),
+          isOfflineFallback: false,
         });
       },
       error: (error: Error) => {

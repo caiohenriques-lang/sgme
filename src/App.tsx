@@ -21,7 +21,7 @@ import { VercelGuideModal } from './components/VercelGuideModal';
 import { SmartphoneInstallPrompt } from './components/SmartphoneInstallPrompt';
 import { AIAssistantModal } from './components/AIAssistantModal';
 import { AIAssistantButton } from './components/AIAssistantButton';
-import { Loader2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Loader2, AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
 
 const initialFilters: FilterState = {
   contrato: 'PRESET_NOVOS',
@@ -78,6 +78,7 @@ export default function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | undefined>(undefined);
+  const [isOfflineData, setIsOfflineData] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('mapa');
   const [isInterrupcoesAuthorized, setIsInterrupcoesAuthorized] = useState<boolean>(
@@ -101,6 +102,7 @@ export default function App() {
       const data = await fetchEquipmentData();
       setRecords(data.records);
       setLastUpdated(data.lastUpdated);
+      setIsOfflineData(Boolean(data.isOfflineFallback));
     } catch (err) {
       console.error('Failed to load Google Sheet:', err);
       setError('Não foi possível carregar os dados da planilha do Google. Verifique a conexão com a internet.');
@@ -197,7 +199,7 @@ export default function App() {
 
     // 6. Condição
     if (excludeKey !== 'condicao') {
-      if (currentFilters.condicao !== 'ALL' && r.CONDIÇÃO !== currentFilters.condicao) return false;
+      if (currentFilters.condicao !== 'ALL' && (r.CONDIÇÃO || '').trim() !== currentFilters.condicao) return false;
     }
 
     // 7. OS
@@ -323,15 +325,40 @@ export default function App() {
     return Array.from(set).sort();
   }, [records, filters]);
 
-  const availableCondicoes = useMemo(() => {
+  const allKnownCondicoes = useMemo(() => {
     const set = new Set<string>();
     records.forEach((r) => {
+      const val = (r.CONDIÇÃO || '').trim();
+      if (val) set.add(val);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [records]);
+
+  const condicaoFacet = useMemo(() => {
+    const counts: Record<string, number> = {};
+    allKnownCondicoes.forEach((c) => {
+      counts[c] = 0;
+    });
+
+    let total = 0;
+    records.forEach((r) => {
       if (recordMatchesFilters(r, filters, 'condicao')) {
-        if (r.CONDIÇÃO && r.CONDIÇÃO.trim()) set.add(r.CONDIÇÃO.trim());
+        total += 1;
+        const val = (r.CONDIÇÃO || '').trim();
+        if (val) {
+          counts[val] = (counts[val] || 0) + 1;
+        }
       }
     });
-    return Array.from(set).sort();
-  }, [records, filters]);
+
+    return {
+      total,
+      counts,
+      options: allKnownCondicoes,
+    };
+  }, [records, filters, allKnownCondicoes]);
+
+  const availableCondicoes = condicaoFacet.options;
 
   const availableOS = useMemo(() => {
     const set = new Set<string>();
@@ -484,6 +511,8 @@ export default function App() {
           availableTipos={availableTipos}
           availableSituacoes={availableSituacoes}
           availableCondicoes={availableCondicoes}
+          condicaoTotalCount={condicaoFacet.total}
+          condicaoCounts={condicaoFacet.counts}
           availableOS={availableOS}
           availableCodigos={availableCodigos}
           totalFiltered={filteredRecords.length}
@@ -496,6 +525,27 @@ export default function App() {
       {/* Main Container Content */}
       <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-3 sm:pb-4">
         
+        {isOfflineData && records.length > 0 && (
+          <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs text-amber-900 shadow-2xs">
+            <div className="flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                <strong>Dados offline / última atualização conhecida:</strong> sem conexão com o Google Sheets
+                {lastUpdated ? ` (${lastUpdated.toLocaleString('pt-BR')})` : ''}.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold px-2.5 py-1 rounded-lg border border-amber-300 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+              <span>Tentar novamente</span>
+            </button>
+          </div>
+        )}
+
         {loading && records.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center space-y-4 my-8 shadow-xs">
             <Loader2 className="w-12 h-12 text-blue-600 animate-spin mx-auto" />

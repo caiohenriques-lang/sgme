@@ -10,10 +10,10 @@ import {
   ResponsiveContainer,
   LabelList,
 } from 'recharts';
+import { Loader2, WifiOff } from 'lucide-react';
 import {
   MonthlyRecord,
-  INITIAL_MONTHLY_RECORDS,
-  fetchETransitoMonthlyData,
+  fetchETransitoMonthlyDataWithStatus,
 } from '../services/eTransitoService';
 
 // Custom Label for Bars that only renders for non-null numbers and formats with dots
@@ -67,14 +67,25 @@ const renderCustomDot = (props: any) => {
 };
 
 export const ETransitoChartCard: React.FC = () => {
-  const [data, setData] = useState<MonthlyRecord[]>(INITIAL_MONTHLY_RECORDS);
+  const [data, setData] = useState<MonthlyRecord[] | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [isOfflineFallback, setIsOfflineFallback] = useState<boolean>(false);
 
   useEffect(() => {
-    fetchETransitoMonthlyData().then((res) => {
-      if (res && res.length > 0) {
-        setData(res);
-      }
-    });
+    let active = true;
+    setLoading(true);
+    fetchETransitoMonthlyDataWithStatus()
+      .then((res) => {
+        if (!active) return;
+        setData(res.records);
+        setIsOfflineFallback(res.isOfflineFallback);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -83,12 +94,25 @@ export const ETransitoChartCard: React.FC = () => {
       className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between"
     >
       {/* Title */}
-      <div className="text-center mb-4">
+      <div className="text-center mb-4 space-y-1.5">
         <h3 className="font-bold text-base sm:text-lg text-slate-900 tracking-tight">
           Sistema eTransito - Número médio de registros/mês recebidos em 2026
         </h3>
+        {isOfflineFallback && (
+          <div className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium px-2.5 py-1 rounded-lg">
+            <WifiOff className="w-3.5 h-3.5 shrink-0" />
+            <span>Dados offline / última atualização conhecida</span>
+          </div>
+        )}
       </div>
 
+      {data === null && loading ? (
+        <div className="w-full h-72 sm:h-96 flex flex-col items-center justify-center gap-2 text-slate-500">
+          <Loader2 className="w-7 h-7 animate-spin text-emerald-700" />
+          <span className="text-xs font-medium">Carregando séries do sistema eTrânsito...</span>
+        </div>
+      ) : (
+        <>
       {/* Main Chart Canvas with horizontal scrolling on mobile */}
       <div className="w-full overflow-x-auto pb-2">
         {/* Mobile scroll hint */}
@@ -98,7 +122,7 @@ export const ETransitoChartCard: React.FC = () => {
         <div className="w-full min-w-[780px] sm:min-w-0 h-72 sm:h-96">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
-              data={data}
+              data={data || []}
               margin={{ top: 35, right: 30, left: 10, bottom: 15 }}
             >
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -259,6 +283,8 @@ export const ETransitoChartCard: React.FC = () => {
           Inicio de operação dos CEV do Anel Rodoviário: Fevereiro/2026; Iníco de operação de 31 faixas de DIF: Maio/2026
         </p>
       </div>
+        </>
+      )}
     </div>
   );
 };

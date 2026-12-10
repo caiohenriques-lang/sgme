@@ -131,6 +131,8 @@ export interface ControleGeralCTsData {
   legendas2020: string;
   dataAtualizacaoComparativo?: string;
   legendas: { sigla: string; descricao: string }[];
+  isOfflineFallback?: boolean;
+  isMatrizUnavailable?: boolean;
 }
 
 export const CONTROLE_GERAL_CSV_URL =
@@ -598,6 +600,7 @@ export async function fetchControleGeralCTs(): Promise<ControleGeralCTsData> {
     ]);
 
     let parsedMatrizData = { records: [] as MatrizEquipmentRow[], statsByContract: {} as any };
+    const hasLiveMatriz = Boolean(matrizCsv);
     if (matrizCsv) {
       parsedMatrizData = parseMatrizCSV(matrizCsv);
     }
@@ -606,6 +609,8 @@ export async function fetchControleGeralCTs(): Promise<ControleGeralCTsData> {
       return {
         ...INITIAL_CONTROLE_GERAL_DATA,
         matrizRecords: parsedMatrizData.records,
+        isOfflineFallback: true,
+        isMatrizUnavailable: !hasLiveMatriz,
       };
     }
 
@@ -614,10 +619,13 @@ export async function fetchControleGeralCTs(): Promise<ControleGeralCTsData> {
       return {
         ...INITIAL_CONTROLE_GERAL_DATA,
         matrizRecords: parsedMatrizData.records,
+        isOfflineFallback: true,
+        isMatrizUnavailable: !hasLiveMatriz,
       };
     }
 
     const parsedControle = parseControleGeralRows(rows);
+    const hasParsedCoreTables = parsedControle.tabelaFaixasPorOS.length > 0;
 
     // Merge real Matriz counts into the rows for maximum fidelity
     const updatedFaixasPorOS = parsedControle.tabelaFaixasPorOS.map((row) => {
@@ -669,19 +677,27 @@ export async function fetchControleGeralCTs(): Promise<ControleGeralCTsData> {
       return acc + r;
     }, 0);
 
+    const hasLiveMatrizStats = hasLiveMatriz && parsedMatrizData.records.length > 0;
+
     return {
       ...parsedControle,
       tabelaFaixasPorOS: updatedFaixasPorOS,
       matrizRecords: parsedMatrizData.records,
-      totalFaixasMatriz: totalMatrizFaixas > 0 ? totalMatrizFaixas : parsedControle.totalFaixasMatriz,
-      totalFaixasOperacaoMatriz: totalOpMatriz > 0 ? totalOpMatriz : parsedControle.totalFaixasOperacaoMatriz,
-      totalFaixasImplantacaoMatriz: totalImpMatriz > 0 ? totalImpMatriz : parsedControle.totalFaixasImplantacaoMatriz,
-      totalFaixasRelocacaoMatriz: totalRelMatriz > 0 ? totalRelMatriz : parsedControle.totalFaixasRelocacaoMatriz,
-      totalFaixasRestantes: totalRestantes > 0 ? totalRestantes : parsedControle.totalFaixasRestantes,
+      totalFaixasMatriz: hasLiveMatrizStats ? totalMatrizFaixas : parsedControle.totalFaixasMatriz,
+      totalFaixasOperacaoMatriz: hasLiveMatrizStats ? totalOpMatriz : parsedControle.totalFaixasOperacaoMatriz,
+      totalFaixasImplantacaoMatriz: hasLiveMatrizStats ? totalImpMatriz : parsedControle.totalFaixasImplantacaoMatriz,
+      totalFaixasRelocacaoMatriz: hasLiveMatrizStats ? totalRelMatriz : parsedControle.totalFaixasRelocacaoMatriz,
+      totalFaixasRestantes: hasParsedCoreTables ? totalRestantes : parsedControle.totalFaixasRestantes,
+      isOfflineFallback: !hasParsedCoreTables || !hasLiveMatrizStats,
+      isMatrizUnavailable: !hasLiveMatrizStats,
     };
   } catch (error) {
     console.error('Falha ao processar CONTROLE GERAL e MATRIZ:', error);
-    return INITIAL_CONTROLE_GERAL_DATA;
+    return {
+      ...INITIAL_CONTROLE_GERAL_DATA,
+      isOfflineFallback: true,
+      isMatrizUnavailable: true,
+    };
   }
 }
 

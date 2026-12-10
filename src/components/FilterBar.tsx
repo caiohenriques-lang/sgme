@@ -29,6 +29,8 @@ interface FilterBarProps {
   availableTipos: string[];
   availableSituacoes: string[];
   availableCondicoes: string[];
+  condicaoTotalCount?: number;
+  condicaoCounts?: Record<string, number>;
   availableOS: string[];
   availableCodigos: string[];
   totalFiltered: number;
@@ -508,6 +510,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   availableTipos,
   availableSituacoes,
   availableCondicoes,
+  condicaoTotalCount,
+  condicaoCounts,
   availableOS,
   availableCodigos,
   totalFiltered,
@@ -723,10 +727,12 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                   onChange={(e) => handleFilterChange('condicao', e.target.value)}
                   className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 focus:ring-2 focus:ring-blue-500 focus:bg-white"
                 >
-                  <option value="ALL">Todas ({availableCondicoes.length})</option>
+                  <option value="ALL">
+                    Todas ({condicaoTotalCount !== undefined ? condicaoTotalCount : availableCondicoes.length})
+                  </option>
                   {availableCondicoes.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {c} ({condicaoCounts ? (condicaoCounts[c] ?? 0) : 0})
                     </option>
                   ))}
                 </select>
@@ -998,10 +1004,12 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                   onChange={(e) => handleFilterChange('condicao', e.target.value)}
                   className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
                 >
-                  <option value="ALL">Todas ({availableCondicoes.length})</option>
+                  <option value="ALL">
+                    Todas ({condicaoTotalCount !== undefined ? condicaoTotalCount : availableCondicoes.length})
+                  </option>
                   {availableCondicoes.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {c} ({condicaoCounts ? (condicaoCounts[c] ?? 0) : 0})
                     </option>
                   ))}
                 </select>

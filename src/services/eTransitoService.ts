@@ -135,7 +135,12 @@ function formatMesAbreviado(mesStr: string): string {
   return mesStr;
 }
 
-export async function fetchETransitoMonthlyData(): Promise<MonthlyRecord[]> {
+export interface ETransitoFetchResult {
+  records: MonthlyRecord[];
+  isOfflineFallback: boolean;
+}
+
+export async function fetchETransitoMonthlyDataWithStatus(): Promise<ETransitoFetchResult> {
   try {
     const urlWithCacheBust = `${ETRANSITO_CSV_URL}&_cb=${Date.now()}`;
     const response = await fetch(urlWithCacheBust, { cache: 'no-store' });
@@ -149,7 +154,7 @@ export async function fetchETransitoMonthlyData(): Promise<MonthlyRecord[]> {
     });
 
     if (!parsed.data || parsed.data.length === 0) {
-      return INITIAL_MONTHLY_RECORDS;
+      return { records: INITIAL_MONTHLY_RECORDS, isOfflineFallback: true };
     }
 
     const result: MonthlyRecord[] = parsed.data.map((row) => {
@@ -194,9 +199,16 @@ export async function fetchETransitoMonthlyData(): Promise<MonthlyRecord[]> {
       };
     });
 
-    return result.length > 0 ? result : INITIAL_MONTHLY_RECORDS;
+    return result.length > 0
+      ? { records: result, isOfflineFallback: false }
+      : { records: INITIAL_MONTHLY_RECORDS, isOfflineFallback: true };
   } catch (err) {
     console.warn('Usando dados em cache para eTransito Registros por Mês:', err);
-    return INITIAL_MONTHLY_RECORDS;
+    return { records: INITIAL_MONTHLY_RECORDS, isOfflineFallback: true };
   }
+}
+
+export async function fetchETransitoMonthlyData(): Promise<MonthlyRecord[]> {
+  const { records } = await fetchETransitoMonthlyDataWithStatus();
+  return records;
 }
