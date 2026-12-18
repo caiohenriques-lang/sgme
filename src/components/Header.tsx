@@ -20,6 +20,8 @@ export const Header: React.FC<HeaderProps> = ({
   setActiveTab,
   isInterrupcoesAuthorized = false,
 }) => {
+  const showOutrosTab = false;
+
   return (
     <>
       {/* 1. Cabeçalho Institucional - Fluxo normal da página, sai naturalmente com a rolagem */}
@@ -70,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* 2. Barra dos Módulos - Fixa no topo durante a rolagem (sticky top-0) */}
       <header className="bg-white/95 backdrop-blur-xs text-slate-900 shadow-xs border-b border-slate-200/90 sticky top-0 z-40 transition-none">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
-          <nav className="hidden md:grid grid-cols-10 w-full gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 border border-slate-200/90 shadow-2xs">
+          <nav className={`hidden md:grid ${showOutrosTab ? 'grid-cols-10' : 'grid-cols-9'} w-full gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 border border-slate-200/90 shadow-2xs`}>
             
             {/* 1. Gestão Contratual - Vermelho-Escuro com indicador de cadeado */}
             <button
@@ -239,20 +241,22 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </button>
 
-            {/* 9. OUTROS - Verde Escuro */}
-            <button
-              onClick={() => setActiveTab('outros')}
-              className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl border transition-all duration-150 cursor-pointer min-h-[52px] text-center group ${
-                activeTab === 'outros'
-                  ? 'bg-emerald-800 border-emerald-800 text-white shadow-sm ring-2 ring-emerald-700/30'
-                  : 'bg-white/80 border-slate-200/80 text-slate-700 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-900 shadow-2xs'
-              }`}
-            >
-              <LayoutGrid className={`w-4 h-4 shrink-0 mb-0.5 transition-colors ${activeTab === 'outros' ? 'text-white' : 'text-emerald-800 group-hover:text-emerald-900'}`} />
-              <div className="flex flex-col items-center text-[12px] font-bold leading-tight">
-                <span>OUTROS</span>
-              </div>
-            </button>
+            {/* 9. OUTROS - Verde Escuro (Oculta temporariamente) */}
+            {showOutrosTab && (
+              <button
+                onClick={() => setActiveTab('outros')}
+                className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl border transition-all duration-150 cursor-pointer min-h-[52px] text-center group ${
+                  activeTab === 'outros'
+                    ? 'bg-emerald-800 border-emerald-800 text-white shadow-sm ring-2 ring-emerald-700/30'
+                    : 'bg-white/80 border-slate-200/80 text-slate-700 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-900 shadow-2xs'
+                }`}
+              >
+                <LayoutGrid className={`w-4 h-4 shrink-0 mb-0.5 transition-colors ${activeTab === 'outros' ? 'text-white' : 'text-emerald-800 group-hover:text-emerald-900'}`} />
+                <div className="flex flex-col items-center text-[12px] font-bold leading-tight">
+                  <span>OUTROS</span>
+                </div>
+              </button>
+            )}
           </nav>
         </div>
       </header>

@@ -15,6 +15,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   setActiveTab,
   isInterrupcoesAuthorized = false,
 }) => {
+  const showOutrosTab = false;
+
   return (
     <nav
       aria-label="Navegação inferior mobile"
@@ -164,18 +166,20 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className="text-[9.5px] font-bold mt-0.5 tracking-tight truncate max-w-full">Legislação</span>
       </button>
 
-      {/* Tab 9: OUTROS */}
-      <button
-        onClick={() => setActiveTab('outros')}
-        className={`flex-1 min-w-[48px] flex flex-col items-center justify-center py-1 px-0.5 rounded-lg transition-all duration-150 min-h-[44px] cursor-pointer ${
-          activeTab === 'outros'
-            ? 'text-emerald-900 font-bold bg-emerald-100/90 border border-emerald-300/80 shadow-2xs'
-            : 'text-slate-600 font-medium hover:text-emerald-800 hover:bg-slate-100/80'
-        }`}
-      >
-        <LayoutGrid className={`w-4 h-4 sm:w-5 sm:h-5 ${activeTab === 'outros' ? 'text-emerald-900' : 'text-emerald-800'}`} />
-        <span className="text-[9.5px] font-bold mt-0.5 tracking-tight truncate max-w-full">Outros</span>
-      </button>
+      {/* Tab 9: OUTROS (Oculta temporariamente) */}
+      {showOutrosTab && (
+        <button
+          onClick={() => setActiveTab('outros')}
+          className={`flex-1 min-w-[48px] flex flex-col items-center justify-center py-1 px-0.5 rounded-lg transition-all duration-150 min-h-[44px] cursor-pointer ${
+            activeTab === 'outros'
+              ? 'text-emerald-900 font-bold bg-emerald-100/90 border border-emerald-300/80 shadow-2xs'
+              : 'text-slate-600 font-medium hover:text-emerald-800 hover:bg-slate-100/80'
+          }`}
+        >
+          <LayoutGrid className={`w-4 h-4 sm:w-5 sm:h-5 ${activeTab === 'outros' ? 'text-emerald-900' : 'text-emerald-800'}`} />
+          <span className="text-[9.5px] font-bold mt-0.5 tracking-tight truncate max-w-full">Outros</span>
+        </button>
+      )}
     </nav>
   );
 };

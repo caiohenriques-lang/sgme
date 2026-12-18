@@ -6,15 +6,25 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.102';
-export const BUILD_DATE = '10/12/2026';
+export const APP_VERSION = 'v3.7.103';
+export const BUILD_DATE = '18/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
+  {
+    version: 'v3.7.103',
+    date: '18/12/2026',
+    tag: 'Ocultação Temporária da Aba Outros',
+    isLatest: true,
+    changes: [
+      'Navegação Desktop (src/components/Header.tsx): Ocultado temporariamente o botão da aba OUTROS por meio da flag showOutrosTab = false e ajustada a grade do menu de grid-cols-10 para grid-cols-9 para evitar espaço vazio.',
+      'Navegação Mobile (src/components/MobileBottomNav.tsx): Ocultado temporariamente o botão da aba Outros por meio da flag showOutrosTab = false, redistribuindo automaticamente os demais módulos na barra inferior.',
+      'Preservação Integral do Módulo: Mantidos intactos OutrosView.tsx, ETransitoChartCard.tsx, eTransitoService.ts, tipagem ActiveTab, renderização condicional em App.tsx e a ordem relativa de todas as demais abas para facilitar reativação futura.'
+    ]
+  },
   {
     version: 'v3.7.102',
     date: '10/12/2026',
     tag: 'Correção da Primeira Carga de Dados e Contagens Dinâmicas de Condição',
-    isLatest: true,
     changes: [
       'Gestão Contratual Sem Dados Antigos na Primeira Carga (src/components/GestaoContratualView.tsx & src/services/contractService.ts): Removida a inicialização síncrona com o snapshot estático INITIAL_CONTROLE_GERAL_DATA (que exibia valores anteriores como 71 / AGUARDANDO na 6ª OS do CT 2740/2024 e totalizadores antigos antes da resposta da planilha). Na primeira carga da sessão, os cards e tabelas exibem placeholders neutros ("—") e skeleton até o recebimento dos dados atuais.',
       'Preservação da Atualização em Segundo Plano e Modo Offline Explícito: Após a primeira carga concluída, novas atualizações mantêm os dados em tela com o indicador "Atualizando..." e substituem silenciosamente. Em caso de falha de rede com uso de fallback/cache local, é exibido aviso explícito de "Dados offline / última atualização conhecida" (aplicado também em dataService.ts com cache-busting e ETransitoChartCard.tsx).',
