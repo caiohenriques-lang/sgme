@@ -12,8 +12,6 @@ export type MonitoredRegistroNumero = (typeof MONITORED_REGISTROS)[number];
 export const INMETRO_DETALHE_BASE_URL =
   'https://registro.inmetro.gov.br/consulta/detalhe.aspx?pag=1&NumeroRegistro=';
 
-export const REGISTRO_OBJETO_JSON_URL = '/data/registro-objeto.json';
-
 export const REGISTRO_TIMEZONE = 'America/Sao_Paulo';
 
 export function buildInmetroRegistroUrl(numero: MonitoredRegistroNumero): string {
@@ -34,8 +32,9 @@ export interface RegistroObjetoRecord {
   url: string;
 }
 
-export interface RegistroObjetoJson {
+export interface RegistroObjetoData {
   checkedAt: string | null;
+  hasData: boolean;
   records: RegistroObjetoRecord[];
 }
 
@@ -76,9 +75,10 @@ export function getRegistroStatusTone(statusRaw?: string): RegistroStatusTone {
   return 'amber';
 }
 
-export function createEmptyRegistroJson(): RegistroObjetoJson {
+export function createEmptyRegistroData(): RegistroObjetoData {
   return {
     checkedAt: null,
+    hasData: false,
     records: MONITORED_REGISTROS.map((numeroRegistro) => ({
       numeroRegistro,
       status: '—',

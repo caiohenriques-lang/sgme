@@ -6,15 +6,60 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.111';
+export const APP_VERSION = 'v3.7.116';
 export const BUILD_DATE = '22/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.116',
+    date: '22/12/2026',
+    tag: 'Coletor INMETRO com Saída no Brasil',
+    isLatest: true,
+    changes: [
+      'Microsserviço Independente Cloud Run (cloud-run/inmetro-reader/): Criado serviço Node.js sem dependências externas para região southamerica-east1 (São Paulo) com Dockerfile não-root, GET /health, GET /registro?numero=... e /registro/:numero, whitelist estrita dos 6 registros oficiais, host fixo registro.inmetro.gov.br (sem proxy aberto), timeout de 18s, proteção Bearer via INMETRO_READER_TOKEN e parser de Status, Concessão e Marca/Modelo (sem Empresa e filtrando descrições de infração).',
+      'Apps Script Simplificado (scripts/apps-script-registro-objeto.gs): Ajustado para consumir o JSON do endpoint brasileiro via Script Properties (INMETRO_READER_PREFIX e INMETRO_READER_TOKEN), mantendo configurarRegistroObjeto() como função única que cria/oculta a aba REGISTRO_OBJETO, valida 007549/2013 primeiro, atualiza os 6 registros, registra o gid exclusivo e instala o gatilho semanal somente após sucesso real.'
+    ]
+  },
+  {
+    version: 'v3.7.115',
+    date: '22/12/2026',
+    tag: 'Função Única configurarRegistroObjeto no Apps Script',
+    changes: [
+      'Simplificação em Função Única (scripts/apps-script-registro-objeto.gs): Consolidado o fluxo em configurarRegistroObjeto(), que cria automaticamente a aba oculta REGISTRO_OBJETO (com cabeçalhos A–G e as 6 Portarias neutras, registrando o novo gid e sem alterar abas existentes), testa 007549/2013 primeiro e só instala o gatilho semanal quando a coleta real funcionar.',
+      'Auditoria de Leitores HTTP Confiáveis: Testados Jina Reader (r.jina.ai — HTTP 422 / timeout em modo direto e navegador) e Microlink (api.microlink.io — HTTP 424 / EUNREACHABLE). Sem uso de proxies gratuitos inseguros; mantido suporte opcional à propriedade de script INMETRO_READER_PREFIX para endpoint próprio com saída no Brasil.'
+    ]
+  },
+  {
+    version: 'v3.7.114',
+    date: '22/12/2026',
+    tag: 'Log da URL Base da Planilha no Apps Script',
+    changes: [
+      'Auxiliar obterInfoAbaRegistroObjeto (scripts/apps-script-registro-objeto.gs): Incluído o log da URL base da planilha (SpreadsheetApp.getActiveSpreadsheet().getUrl()) junto ao nome da aba REGISTRO_OBJETO, seu gid exclusivo e status de visibilidade (oculta), mantendo inalteradas as demais abas e o fluxo do Portal.'
+    ]
+  },
+  {
+    version: 'v3.7.113',
+    date: '22/12/2026',
+    tag: 'Aba Oculta REGISTRO_OBJETO na Planilha Existente',
+    changes: [
+      'Google Apps Script Vinculado à Planilha Existente (scripts/apps-script-registro-objeto.gs): Ajustado getOrInitSheet_ para usar insertSheet("REGISTRO_OBJETO") e hideSheet() em vez de renomear a primeira aba existente, protegendo integralmente as demais abas da planilha 1C3FrkRmuJHdnf9WAejP2U_cHC-tWEKJn-jPjYwdTfGc. Adicionada a função obterInfoAbaRegistroObjeto() e log automático do novo gid exclusivo da aba oculta (sem usar o gid 226357776).',
+      'Proteção de Escopo do CSV (src/services/registroObjetoService.ts): Mantido REGISTRO_OBJETO_CSV_URL pronto para receber exclusivamente a URL CSV publicada com o novo gid da aba oculta REGISTRO_OBJETO, preservando o estado inicial neutro enquanto não publicada.'
+    ]
+  },
+  {
+    version: 'v3.7.112',
+    date: '22/12/2026',
+    tag: 'Coleta do Registro de Objeto via Google Apps Script',
+    changes: [
+      'Google Apps Script Pronto para Validação (scripts/apps-script-registro-objeto.gs): Criado script completo para Google Sheets com estrutura de 7 colunas (PORTARIA, STATUS, CONCESSÃO, MARCA/MODELO, ÚLTIMA VERIFICAÇÃO, STATUS ANTERIOR, ALTERADO?), teste inicial obrigatório isolado para 007549/2013 (testePrimeiroRegistro), coleta dos 6 registros sem EMPRESA, simulação de mudança de status (simularMudancaStatus) e criação de gatilho semanal toda segunda-feira ~08:00 (America/Sao_Paulo).',
+      'Leitura via CSV Publicado do Google Sheets (src/services/registroObjetoService.ts, src/components/RegistroObjetoView.tsx, src/shared/registroObjetoConfig.ts): Portal deixou de buscar /data/registro-objeto.json e passou a ler a aba publicada como CSV com Papa.parse, cache: "no-store" e cache-buster (_cb). Enquanto a URL publicada não for preenchida ou a planilha estiver vazia, exibe Monitorados = 6, demais KPIs "—", tabela neutra e "Aguardando primeira coleta automática.".',
+      'Remoção da Coleta via GitHub Actions: Descontinuados e removidos .github/workflows/registro-objeto.yml e scripts/updateRegistroObjeto.mjs para evitar rotinas concorrentes.'
+    ]
+  },
+  {
     version: 'v3.7.111',
     date: '22/12/2026',
     tag: 'Estado Inicial do Registro de Objeto',
-    isLatest: true,
     changes: [
       'KPIs Neutros Antes da Primeira Coleta (src/components/RegistroObjetoView.tsx): Enquanto ainda não há dados coletados, os cards exibem Monitorados = 6 e Ativos, Inativos / Excluídos e Pendentes / Outros como "—" (evitando indicar 0/0/6 antes da primeira consulta real). Assim que os dados forem disponibilizados, os totais, status, concessões, marcas/modelos e última verificação são exibidos automaticamente.',
       'Mensagem Inicial Institucional e Sem Loading Infinito (src/components/RegistroObjetoView.tsx): Quando o arquivo ainda não existe, o carregamento é encerrado imediatamente após uma única requisição (cache: "no-store"), exibindo somente "Aguardando primeira coleta automática." e as 6 Portarias com "—" nas demais colunas, sem termos técnicos e sem loop de requisições.'

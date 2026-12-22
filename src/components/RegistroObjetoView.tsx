@@ -2,21 +2,26 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, ExternalLink, FileCheck2, Loader2 } from 'lucide-react';
 import {
   MONITORED_REGISTROS,
-  REGISTRO_OBJETO_JSON_URL,
   REGISTRO_TIMEZONE,
-  RegistroObjetoJson,
-  RegistroObjetoRecord,
-  buildInmetroRegistroUrl,
-  createEmptyRegistroJson,
+  RegistroObjetoData,
+  createEmptyRegistroData,
   getRegistroStatusTone,
-  isMonitoredRegistro,
   isUnavailableStatus,
 } from '../shared/registroObjetoConfig';
+import { fetchRegistroObjetoData } from '../services/registroObjetoService';
 
-function formatDateTimeBR(iso?: string | null): string | null {
-  if (!iso) return null;
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return null;
+function formatCheckedAt(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Já formatado pelo Apps Script como DD/MM/AAAA HH:mm:ss
+  if (/^\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  const dt = new Date(trimmed);
+  if (Number.isNaN(dt.getTime())) return trimmed;
   return dt.toLocaleString('pt-BR', {
     timeZone: REGISTRO_TIMEZONE,
     day: '2-digit',
@@ -50,107 +55,23 @@ function getStatusDotClass(status: string): string {
   return 'bg-amber-500';
 }
 
-function normalizeDisplayValue(value?: string): string {
-  const trimmed = (value || '').trim();
-  if (!trimmed || trimmed === '-' || trimmed === '–') return '—';
-  return trimmed;
-}
-
-function normalizeMarcaModeloList(raw: unknown): string[] {
-  if (Array.isArray(raw)) {
-    return raw
-      .map((item) => String(item || '').trim())
-      .filter((item) => item.length > 0 && item !== '-' && item !== '—');
-  }
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    if (trimmed && trimmed !== '-' && trimmed !== '—') {
-      return [trimmed];
-    }
-  }
-  return [];
-}
-
-function normalizePayloadRecords(raw: unknown): RegistroObjetoJson | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as { checkedAt?: unknown; records?: unknown };
-  if (!Array.isArray(obj.records) || obj.records.length === 0) return null;
-
-  const byNumero = new Map<string, RegistroObjetoRecord>();
-  for (const item of obj.records) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const num = String(rec.numeroRegistro || rec.numero || '').trim();
-    if (!isMonitoredRegistro(num)) continue;
-
-    byNumero.set(num, {
-      numeroRegistro: num,
-      status: normalizeDisplayValue(typeof rec.status === 'string' ? rec.status : ''),
-      concessao: normalizeDisplayValue(typeof rec.concessao === 'string' ? rec.concessao : ''),
-      marcaModelo: normalizeMarcaModeloList(rec.marcaModelo),
-      url: buildInmetroRegistroUrl(num),
-    });
-  }
-
-  if (byNumero.size === 0) return null;
-
-  const ordered: RegistroObjetoRecord[] = MONITORED_REGISTROS.map((numeroRegistro) => {
-    return (
-      byNumero.get(numeroRegistro) || {
-        numeroRegistro,
-        status: '—',
-        concessao: '—',
-        marcaModelo: [],
-        url: buildInmetroRegistroUrl(numeroRegistro),
-      }
-    );
-  });
-
-  return {
-    checkedAt: typeof obj.checkedAt === 'string' ? obj.checkedAt : null,
-    records: ordered,
-  };
-}
-
 export const RegistroObjetoView: React.FC = () => {
-  const [data, setData] = useState<RegistroObjetoJson>(() => createEmptyRegistroJson());
-  const [hasJsonData, setHasJsonData] = useState<boolean>(false);
+  const [data, setData] = useState<RegistroObjetoData>(() => createEmptyRegistroData());
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
     let active = true;
 
-    async function loadJson() {
+    async function load() {
       setLoading(true);
       try {
-        const res = await fetch(`${REGISTRO_OBJETO_JSON_URL}?t=${Date.now()}`, {
-          cache: 'no-store',
-        });
-
-        const contentType = (res.headers.get('content-type') || '').toLowerCase();
-        if (!res.ok || !contentType.includes('application/json')) {
-          if (active) {
-            setData(createEmptyRegistroJson());
-            setHasJsonData(false);
-          }
-          return;
-        }
-
-        const raw = await res.json();
-        const normalized = normalizePayloadRecords(raw);
+        const result = await fetchRegistroObjetoData();
         if (active) {
-          if (normalized) {
-            setData(normalized);
-            setHasJsonData(true);
-          } else {
-            setData(createEmptyRegistroJson());
-            setHasJsonData(false);
-          }
+          setData(result);
         }
       } catch {
         if (active) {
-          setData(createEmptyRegistroJson());
-          setHasJsonData(false);
+          setData(createEmptyRegistroData());
         }
       } finally {
         if (active) {
@@ -159,7 +80,7 @@ export const RegistroObjetoView: React.FC = () => {
       }
     }
 
-    loadJson();
+    load();
     return () => {
       active = false;
     };
@@ -171,7 +92,7 @@ export const RegistroObjetoView: React.FC = () => {
     alerta: number | null;
     pendentes: number | null;
   }>(() => {
-    if (loading || !hasJsonData) {
+    if (loading || !data.hasData) {
       return {
         total: MONITORED_REGISTROS.length,
         ativos: null,
@@ -201,23 +122,22 @@ export const RegistroObjetoView: React.FC = () => {
       alerta,
       pendentes,
     };
-  }, [data.records, hasJsonData, loading]);
+  }, [data.hasData, data.records, loading]);
 
-  const formattedCheckedAt = formatDateTimeBR(data.checkedAt);
+  const formattedCheckedAt = data.hasData ? formatCheckedAt(data.checkedAt) : null;
 
   const renderStatusCell = (statusRaw: string) => {
-    const display = normalizeDisplayValue(statusRaw);
-    if (isUnavailableStatus(display)) {
+    if (isUnavailableStatus(statusRaw)) {
       return <span className="text-slate-400 font-medium">—</span>;
     }
     return (
       <span
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${getStatusBadgeClasses(
-          display
+          statusRaw
         )}`}
       >
-        <span className={`w-1.5 h-1.5 rounded-full ${getStatusDotClass(display)}`} />
-        {display}
+        <span className={`w-1.5 h-1.5 rounded-full ${getStatusDotClass(statusRaw)}`} />
+        {statusRaw}
       </span>
     );
   };
@@ -294,7 +214,7 @@ export const RegistroObjetoView: React.FC = () => {
       </div>
 
       {/* Estado inicial antes da primeira coleta automática */}
-      {!loading && !hasJsonData && (
+      {!loading && !data.hasData && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-2 text-xs text-slate-700">
           <Clock className="w-4 h-4 text-slate-500 shrink-0" />
           <span className="font-medium">Aguardando primeira coleta automática.</span>
@@ -340,7 +260,7 @@ export const RegistroObjetoView: React.FC = () => {
                       {renderStatusCell(record.status)}
                     </td>
                     <td className="py-3 px-4 text-slate-700 whitespace-nowrap tabular-nums">
-                      {normalizeDisplayValue(record.concessao)}
+                      {record.concessao || '—'}
                     </td>
                     <td className="py-3 px-4">{renderMarcaModelo(record.marcaModelo)}</td>
                   </tr>
@@ -375,9 +295,7 @@ export const RegistroObjetoView: React.FC = () => {
                 <div className="grid grid-cols-1 gap-1.5 text-xs">
                   <div>
                     <span className="text-slate-500 font-medium">Concessão: </span>
-                    <span className="text-slate-800 tabular-nums">
-                      {normalizeDisplayValue(record.concessao)}
-                    </span>
+                    <span className="text-slate-800 tabular-nums">{record.concessao || '—'}</span>
                   </div>
                   <div className="space-y-1">
                     <span className="text-slate-500 font-medium block">Marca/Modelo:</span>

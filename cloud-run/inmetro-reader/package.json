@@ -1,0 +1,13 @@
+{
+  "name": "geapi-inmetro-reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Microsserviço independente (southamerica-east1) para leitura controlada dos 6 registros monitorados do INMETRO.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
