@@ -6,15 +6,24 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.118';
+export const APP_VERSION = 'v3.7.119';
 export const BUILD_DATE = '22/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.119',
+    date: '22/12/2026',
+    tag: 'Ocultação Temporária do Botão Registro de Objeto',
+    isLatest: true,
+    changes: [
+      'Navegação Desktop e Mobile (src/components/Header.tsx, src/components/MobileBottomNav.tsx): Botão "Registro de Objeto" ocultado temporariamente via flag showRegistroObjetoTab = false (seguindo o padrão de showOutrosTab), com ajuste estático da grade desktop para 9 colunas.',
+      'Preservação de Código e Diagnóstico: Módulo RegistroObjetoView, endpoint api/registro-objeto.ts e configuração vercel.json (gru1) mantidos intactos para reativação após o próximo commit e validação em produção.'
+    ]
+  },
+  {
     version: 'v3.7.118',
     date: '22/12/2026',
     tag: 'Teste INMETRO via Vercel São Paulo',
-    isLatest: true,
     changes: [
       'Endpoint Mínimo de Diagnóstico (api/registro-objeto.ts): Criada função serverless GET /api/registro-objeto?numero=... sem dependências extras, com whitelist estrita dos 6 registros oficiais, host fixo registro.inmetro.gov.br (redirecionamentos travados em HTTPS no mesmo domínio), timeout de 18s, decodificação UTF-8/ISO-8859-1, extração leve de Status (restrita à seção Detalhes do Registro) e Concessão, além de resposta JSON sanitizada informando a região efetiva de execução (VERCEL_REGION).',
       'Região Dedicada no Vercel (vercel.json): Configurado functions["api/registro-objeto.ts"].regions = ["gru1"] (São Paulo, Brasil) sem alterar a região global do Portal nem outros módulos.',

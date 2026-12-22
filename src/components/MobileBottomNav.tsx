@@ -15,6 +15,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   setActiveTab,
   isInterrupcoesAuthorized = false,
 }) => {
+  const showRegistroObjetoTab = false;
   const showOutrosTab = false;
 
   return (
@@ -118,18 +119,20 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         </div>
       </button>
 
-      {/* Tab: Registro de Objeto */}
-      <button
-        onClick={() => setActiveTab('registro_objeto')}
-        className={`flex-1 min-w-[48px] flex flex-col items-center justify-center py-1 px-0.5 rounded-lg transition-all duration-150 min-h-[44px] cursor-pointer ${
-          activeTab === 'registro_objeto'
-            ? 'text-blue-700 font-bold bg-blue-100/90 border border-blue-300/80 shadow-2xs'
-            : 'text-slate-600 font-medium hover:text-blue-700 hover:bg-slate-100/80'
-        }`}
-      >
-        <FileCheck2 className={`w-4 h-4 sm:w-5 sm:h-5 ${activeTab === 'registro_objeto' ? 'text-blue-700' : 'text-blue-600'}`} />
-        <span className="text-[9.5px] font-bold mt-0.5 tracking-tight truncate max-w-full">Reg. Obj</span>
-      </button>
+      {/* Tab: Registro de Objeto (Oculta temporariamente) */}
+      {showRegistroObjetoTab && (
+        <button
+          onClick={() => setActiveTab('registro_objeto')}
+          className={`flex-1 min-w-[48px] flex flex-col items-center justify-center py-1 px-0.5 rounded-lg transition-all duration-150 min-h-[44px] cursor-pointer ${
+            activeTab === 'registro_objeto'
+              ? 'text-blue-700 font-bold bg-blue-100/90 border border-blue-300/80 shadow-2xs'
+              : 'text-slate-600 font-medium hover:text-blue-700 hover:bg-slate-100/80'
+          }`}
+        >
+          <FileCheck2 className={`w-4 h-4 sm:w-5 sm:h-5 ${activeTab === 'registro_objeto' ? 'text-blue-700' : 'text-blue-600'}`} />
+          <span className="text-[9.5px] font-bold mt-0.5 tracking-tight truncate max-w-full">Reg. Obj</span>
+        </button>
+      )}
 
       {/* Tab 7: Controle de Ofícios */}
       <button
