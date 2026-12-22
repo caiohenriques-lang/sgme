@@ -6,15 +6,24 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.110';
+export const APP_VERSION = 'v3.7.111';
 export const BUILD_DATE = '22/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.111',
+    date: '22/12/2026',
+    tag: 'Estado Inicial do Registro de Objeto',
+    isLatest: true,
+    changes: [
+      'KPIs Neutros Antes da Primeira Coleta (src/components/RegistroObjetoView.tsx): Enquanto ainda não há dados coletados, os cards exibem Monitorados = 6 e Ativos, Inativos / Excluídos e Pendentes / Outros como "—" (evitando indicar 0/0/6 antes da primeira consulta real). Assim que os dados forem disponibilizados, os totais, status, concessões, marcas/modelos e última verificação são exibidos automaticamente.',
+      'Mensagem Inicial Institucional e Sem Loading Infinito (src/components/RegistroObjetoView.tsx): Quando o arquivo ainda não existe, o carregamento é encerrado imediatamente após uma única requisição (cache: "no-store"), exibindo somente "Aguardando primeira coleta automática." e as 6 Portarias com "—" nas demais colunas, sem termos técnicos e sem loop de requisições.'
+    ]
+  },
+  {
     version: 'v3.7.110',
     date: '22/12/2026',
     tag: 'Coleta Externa do Registro de Objeto via GitHub Actions',
-    isLatest: true,
     changes: [
       'Coletor Externo e Workflow Semanal (scripts/updateRegistroObjeto.mjs, .github/workflows/registro-objeto.yml): Criado script Node.js com fetch e cheerio restrito aos 6 registros oficiais do INMETRO para extrair diretamente Status, Concessão (seção Detalhes do Registro) e Marca/Modelo (Nome de Família e tabela de Histórico quando aplicável), gravando public/data/registro-objeto.json. Workflow configurado para segunda-feira às 11:00 UTC (08:00 BRT) e workflow_dispatch, com commit automático somente quando houver mudança real no JSON.',
       'Frontend Simplificado (src/components/RegistroObjetoView.tsx, src/shared/registroObjetoConfig.ts): Passou a ler exclusivamente /data/registro-objeto.json com cache: "no-store". Removida a coluna EMPRESA (tabela final com PORTARIA, STATUS, CONCESSÃO e MARCA/MODELO) e removido temporariamente o botão "Verificar agora". Quando o JSON ainda não existir, exibe apenas "Aguardando primeira verificação.". Preservados cards de resumo, cores de status, última verificação em America/Sao_Paulo e layout responsivo.',

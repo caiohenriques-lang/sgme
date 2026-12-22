@@ -165,7 +165,21 @@ export const RegistroObjetoView: React.FC = () => {
     };
   }, []);
 
-  const summary = useMemo(() => {
+  const summary = useMemo<{
+    total: number;
+    ativos: number | null;
+    alerta: number | null;
+    pendentes: number | null;
+  }>(() => {
+    if (loading || !hasJsonData) {
+      return {
+        total: MONITORED_REGISTROS.length,
+        ativos: null,
+        alerta: null,
+        pendentes: null,
+      };
+    }
+
     let ativos = 0;
     let alerta = 0;
     let pendentes = 0;
@@ -187,7 +201,7 @@ export const RegistroObjetoView: React.FC = () => {
       alerta,
       pendentes,
     };
-  }, [data.records]);
+  }, [data.records, hasJsonData, loading]);
 
   const formattedCheckedAt = formatDateTimeBR(data.checkedAt);
 
@@ -261,29 +275,29 @@ export const RegistroObjetoView: React.FC = () => {
           <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-3.5 py-2.5">
             <div className="text-[11px] font-semibold text-emerald-700">Ativos</div>
             <div className="text-xl font-extrabold text-emerald-800 tabular-nums mt-0.5">
-              {summary.ativos}
+              {summary.ativos ?? '—'}
             </div>
           </div>
           <div className="rounded-xl bg-rose-50/70 border border-rose-200 px-3.5 py-2.5">
             <div className="text-[11px] font-semibold text-rose-700">Inativos / Excluídos</div>
             <div className="text-xl font-extrabold text-rose-800 tabular-nums mt-0.5">
-              {summary.alerta}
+              {summary.alerta ?? '—'}
             </div>
           </div>
           <div className="rounded-xl bg-amber-50/70 border border-amber-200 px-3.5 py-2.5">
             <div className="text-[11px] font-semibold text-amber-800">Pendentes / Outros</div>
             <div className="text-xl font-extrabold text-amber-900 tabular-nums mt-0.5">
-              {summary.pendentes}
+              {summary.pendentes ?? '—'}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Estado inicial quando o JSON ainda não existe */}
+      {/* Estado inicial antes da primeira coleta automática */}
       {!loading && !hasJsonData && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-2 text-xs text-slate-700">
           <Clock className="w-4 h-4 text-slate-500 shrink-0" />
-          <span className="font-medium">Aguardando primeira verificação.</span>
+          <span className="font-medium">Aguardando primeira coleta automática.</span>
         </div>
       )}
 
