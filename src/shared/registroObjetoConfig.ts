@@ -12,17 +12,13 @@ export type MonitoredRegistroNumero = (typeof MONITORED_REGISTROS)[number];
 export const INMETRO_DETALHE_BASE_URL =
   'https://registro.inmetro.gov.br/consulta/detalhe.aspx?pag=1&NumeroRegistro=';
 
+export const REGISTRO_OBJETO_JSON_URL = '/data/registro-objeto.json';
+
+export const REGISTRO_TIMEZONE = 'America/Sao_Paulo';
+
 export function buildInmetroRegistroUrl(numero: MonitoredRegistroNumero): string {
   return `${INMETRO_DETALHE_BASE_URL}${numero}`;
 }
-
-export const MONITORED_REGISTRO_ITEMS: ReadonlyArray<{
-  numero: MonitoredRegistroNumero;
-  url: string;
-}> = MONITORED_REGISTROS.map((numero) => ({
-  numero,
-  url: buildInmetroRegistroUrl(numero),
-}));
 
 export function isMonitoredRegistro(value: string): value is MonitoredRegistroNumero {
   return (MONITORED_REGISTROS as readonly string[]).includes(value);
@@ -30,67 +26,18 @@ export function isMonitoredRegistro(value: string): value is MonitoredRegistroNu
 
 export type RegistroStatusTone = 'green' | 'amber' | 'red' | 'neutral';
 
-export interface InmetroDiagnosticResult {
-  reachable: boolean;
-  httpStatus: number | null;
-  elapsedMs: number;
-  errorCode: string | null;
-}
-
-export interface RegistroObjetoItem {
-  numero: MonitoredRegistroNumero;
-  url: string;
+export interface RegistroObjetoRecord {
+  numeroRegistro: MonitoredRegistroNumero;
   status: string;
   concessao: string;
-  marcaModelo: string;
-  empresa: string;
-  checkedAt: string | null;
-  lastSuccessAt: string | null;
-  ok: boolean;
-  errorMessage?: string;
-}
-
-export interface RegistroStatusChange {
-  numero: MonitoredRegistroNumero;
+  marcaModelo: string[];
   url: string;
-  previousStatus: string;
-  currentStatus: string;
-  changedAt: string;
-  isCriticalAlert: boolean;
 }
 
-export interface RegistroEmailDeliveryResult {
-  sent: boolean;
-  skipped: boolean;
-  reason?: string;
-  sentAt?: string;
-  isAlert?: boolean;
-  recipientCount?: number;
+export interface RegistroObjetoJson {
+  checkedAt: string | null;
+  records: RegistroObjetoRecord[];
 }
-
-export interface RegistroObjetoSnapshot {
-  version: 1;
-  lastCheckAt: string | null;
-  lastWeeklyRunKey: string | null;
-  serviceUnavailable?: boolean;
-  hasValidSnapshot?: boolean;
-  records: RegistroObjetoItem[];
-  lastChanges: RegistroStatusChange[];
-  lastEmailResult?: RegistroEmailDeliveryResult;
-  schedule: {
-    timezone: string;
-    dayOfWeek: string;
-    time: string;
-    description: string;
-  };
-}
-
-export const REGISTRO_SCHEDULE_INFO = {
-  timezone: 'America/Sao_Paulo',
-  dayOfWeek: 'Segunda-feira',
-  time: '08:00',
-  description: 'Toda segunda-feira às 08:00 (horário de Brasília)',
-} as const;
 
 export function normalizeRegistroStatus(statusRaw?: string): string {
   return (statusRaw || '')
@@ -103,15 +50,7 @@ export function normalizeRegistroStatus(statusRaw?: string): string {
 
 export function isUnavailableStatus(statusRaw?: string): boolean {
   const norm = normalizeRegistroStatus(statusRaw);
-  return (
-    !norm ||
-    norm === '-' ||
-    norm === '—' ||
-    norm === '–' ||
-    norm.includes('aguardando consulta') ||
-    norm.includes('erro de consulta') ||
-    norm.includes('indisponivel')
-  );
+  return !norm || norm === '-' || norm === '—' || norm === '–' || norm.includes('aguardando');
 }
 
 export function getRegistroStatusTone(statusRaw?: string): RegistroStatusTone {
@@ -125,51 +64,27 @@ export function getRegistroStatusTone(statusRaw?: string): RegistroStatusTone {
     norm.includes('inativo') ||
     norm.includes('excluido') ||
     norm.includes('cancelado') ||
-    norm.includes('revogado') ||
-    norm.includes('vencido') ||
-    norm.includes('indeferido') ||
-    norm.includes('encerrado') ||
-    norm.includes('reprovado')
+    norm.includes('revogado')
   ) {
     return 'red';
   }
 
-  if (
-    norm === 'ativo' ||
-    norm.includes('concedido') ||
-    norm.includes('vigente') ||
-    norm.includes('deferido') ||
-    (norm.includes('ativo') && !norm.includes('inativo') && !norm.includes('desativ'))
-  ) {
+  if (norm === 'ativo' || (norm.includes('ativo') && !norm.includes('inativo') && !norm.includes('desativ'))) {
     return 'green';
   }
 
   return 'amber';
 }
 
-export function createInitialRegistroRecords(): RegistroObjetoItem[] {
-  return MONITORED_REGISTRO_ITEMS.map(({ numero, url }) => ({
-    numero,
-    url,
-    status: '—',
-    concessao: '—',
-    marcaModelo: '—',
-    empresa: '—',
-    checkedAt: null,
-    lastSuccessAt: null,
-    ok: false,
-  }));
-}
-
-export function createInitialSnapshot(): RegistroObjetoSnapshot {
+export function createEmptyRegistroJson(): RegistroObjetoJson {
   return {
-    version: 1,
-    lastCheckAt: null,
-    lastWeeklyRunKey: null,
-    serviceUnavailable: false,
-    hasValidSnapshot: false,
-    records: createInitialRegistroRecords(),
-    lastChanges: [],
-    schedule: { ...REGISTRO_SCHEDULE_INFO },
+    checkedAt: null,
+    records: MONITORED_REGISTROS.map((numeroRegistro) => ({
+      numeroRegistro,
+      status: '—',
+      concessao: '—',
+      marcaModelo: [],
+      url: buildInmetroRegistroUrl(numeroRegistro),
+    })),
   };
 }

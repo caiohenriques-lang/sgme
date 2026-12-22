@@ -6,15 +6,25 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.109';
+export const APP_VERSION = 'v3.7.110';
 export const BUILD_DATE = '22/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.110',
+    date: '22/12/2026',
+    tag: 'Coleta Externa do Registro de Objeto via GitHub Actions',
+    isLatest: true,
+    changes: [
+      'Coletor Externo e Workflow Semanal (scripts/updateRegistroObjeto.mjs, .github/workflows/registro-objeto.yml): Criado script Node.js com fetch e cheerio restrito aos 6 registros oficiais do INMETRO para extrair diretamente Status, Concessão (seção Detalhes do Registro) e Marca/Modelo (Nome de Família e tabela de Histórico quando aplicável), gravando public/data/registro-objeto.json. Workflow configurado para segunda-feira às 11:00 UTC (08:00 BRT) e workflow_dispatch, com commit automático somente quando houver mudança real no JSON.',
+      'Frontend Simplificado (src/components/RegistroObjetoView.tsx, src/shared/registroObjetoConfig.ts): Passou a ler exclusivamente /data/registro-objeto.json com cache: "no-store". Removida a coluna EMPRESA (tabela final com PORTARIA, STATUS, CONCESSÃO e MARCA/MODELO) e removido temporariamente o botão "Verificar agora". Quando o JSON ainda não existir, exibe apenas "Aguardando primeira verificação.". Preservados cards de resumo, cores de status, última verificação em America/Sao_Paulo e layout responsivo.',
+      'Limpeza da Arquitetura Anterior (server.ts, vercel.json): Removidos src/server/registroObjetoService.ts, api/registro-objeto/diagnostic.ts, api/registro-objeto/cron.ts, as rotas /api/registro-objeto/* do Express, o agendador em memória e o cron da Vercel. Nenhuma variável de e-mail ou cron é exigida.'
+    ]
+  },
+  {
     version: 'v3.7.109',
     date: '22/12/2026',
     tag: 'Desacoplamento do Ambiente de Consulta ao INMETRO',
-    isLatest: true,
     changes: [
       'Remoção da Obrigatoriedade de Variáveis Opcionais (.env.example): Removidas as declarações RESEND_API_KEY, RESEND_FROM_EMAIL, REGISTRO_OBJETO_EMAIL_TO e CRON_SECRET do .env.example para eliminar a solicitação obrigatória na inicialização. O suporte permanece 100% opcional no servidor apenas quando o envio de e-mail ou cron protegido for efetivamente acionado.',
       'Banner Único e Linhas Neutras no Registro de Objeto (src/components/RegistroObjetoView.tsx, src/shared/registroObjetoConfig.ts, src/server/registroObjetoService.ts): Eliminada a repetição de 6 badges "Erro de consulta". Quando o INMETRO não responde neste ambiente sem snapshot válido anterior, é exibido um único aviso acima da tabela ("Não foi possível consultar o INMETRO neste ambiente.") e linhas neutras com "—"; quando há snapshot válido anterior, exibe "Exibindo última verificação disponível." preservando os dados.',
