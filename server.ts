@@ -1,8 +1,16 @@
 import express from 'express';
+import crypto from 'crypto';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { buildGeapinhoSystemPrompt } from './src/shared/geapinhoPrompt';
+import {
+  diagnoseInmetroConnectivity,
+  getBrasiliaScheduleParts,
+  loadRegistroSnapshot,
+  runRegistroObjetoCheck,
+  startRegistroObjetoWeeklyScheduler,
+} from './src/server/registroObjetoService';
 
 let geminiClient: GoogleGenAI | null = null;
 let quotaExhaustedUntil: number | null = null;
@@ -55,6 +63,86 @@ async function startServer() {
       return res.status(500).json({ authenticated: false, error: 'Erro interno na validação de acesso.' });
     }
   });
+
+  // Registro de Objeto (Inmetro) — Backend-only endpoints (exact 6 allowlisted records)
+  app.get('/api/registro-objeto', (_req, res) => {
+    try {
+      const snapshot = loadRegistroSnapshot();
+      return res.status(200).json(snapshot);
+    } catch (err) {
+      console.error('Erro em GET /api/registro-objeto:', err);
+      return res.status(500).json({ error: 'Erro ao carregar o snapshot de Registro de Objeto.' });
+    }
+  });
+
+  app.post('/api/registro-objeto/check', async (_req, res) => {
+    try {
+      const snapshot = await runRegistroObjetoCheck({ sendEmail: false, isManual: true });
+      return res.status(200).json(snapshot);
+    } catch (err: any) {
+      if (err?.statusCode === 429) {
+        return res.status(429).json({
+          error: err.message,
+          snapshot: err.snapshot,
+        });
+      }
+      console.error('Erro em POST /api/registro-objeto/check:', err);
+      return res.status(500).json({ error: 'Erro interno ao consultar registros do Inmetro.' });
+    }
+  });
+
+  // Diagnóstico temporário de conectividade (testa somente 007549/2013, sem stack trace ou dados sensíveis)
+  app.get('/api/registro-objeto/diagnostic', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const result = await diagnoseInmetroConnectivity();
+      return res.status(200).json({
+        reachable: result.reachable,
+        httpStatus: result.httpStatus,
+        elapsedMs: result.elapsedMs,
+        errorCode: result.errorCode,
+      });
+    } catch {
+      return res.status(200).json({
+        reachable: false,
+        httpStatus: null,
+        elapsedMs: 0,
+        errorCode: 'DIAGNOSTIC_FAILED',
+      });
+    }
+  });
+
+  const handleRegistroObjetoCron = async (req: express.Request, res: express.Response) => {
+    try {
+      const expectedSecret = process.env.CRON_SECRET?.trim();
+      if (!expectedSecret) {
+        return res.status(503).json({ error: 'CRON_SECRET não configurado no servidor.' });
+      }
+      const authHeader = req.headers.authorization || '';
+      const provided = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const a = Buffer.from(provided);
+      const b = Buffer.from(expectedSecret);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ error: 'Não autorizado.' });
+      }
+
+      const { dateKey } = getBrasiliaScheduleParts(new Date());
+      const snapshot = await runRegistroObjetoCheck({ sendEmail: true, weeklyRunKey: dateKey });
+      return res.status(200).json({
+        ok: true,
+        monitoredCount: snapshot.records.length,
+        changesCount: snapshot.lastChanges.length,
+        email: snapshot.lastEmailResult,
+        lastCheckAt: snapshot.lastCheckAt,
+      });
+    } catch (err) {
+      console.error('Erro na rotina semanal de Registro de Objeto:', err);
+      return res.status(500).json({ error: 'Erro ao executar rotina semanal.' });
+    }
+  };
+
+  app.get('/api/registro-objeto/cron', handleRegistroObjetoCron);
+  app.post('/api/registro-objeto/cron', handleRegistroObjetoCron);
 
   // AI Status check (determina se o GEAPINHO está ativo ou deve ser ocultado por falta de cota/token)
   app.get('/api/gemini/status', (req, res) => {
@@ -223,6 +311,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
+    startRegistroObjetoWeeklyScheduler();
   });
 }
 

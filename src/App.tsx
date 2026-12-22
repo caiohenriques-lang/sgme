@@ -10,6 +10,7 @@ import { GestaoContratualView } from './components/GestaoContratualView';
 import { InterrupcoesView } from './components/InterrupcoesView';
 import { InterrupcoesAuth } from './components/InterrupcoesAuth';
 import { AfericoesView } from './components/AfericoesView';
+import { RegistroObjetoView } from './components/RegistroObjetoView';
 import { BHDigitalView } from './components/BHDigitalView';
 import { LegislacaoView } from './components/LegislacaoView';
 import { OutrosView } from './components/OutrosView';
@@ -499,8 +500,8 @@ export default function App() {
         isInterrupcoesAuthorized={isInterrupcoesAuthorized}
       />
 
-      {/* Filter Bar - Hidden in Gestão Contratual, Interrupções, Aferições, BHDIGITAL, Legislação, Outros and Relatórios */}
-      {activeTab !== 'relatorios' && activeTab !== 'gestao_contratual' && activeTab !== 'interrupcoes' && activeTab !== 'afericoes' && activeTab !== 'bhdigital' && activeTab !== 'legislacao' && activeTab !== 'outros' && (
+      {/* Filter Bar - Hidden in Gestão Contratual, Interrupções, Aferições, Registro de Objeto, BHDIGITAL, Legislação, Outros and Relatórios */}
+      {activeTab !== 'relatorios' && activeTab !== 'gestao_contratual' && activeTab !== 'interrupcoes' && activeTab !== 'afericoes' && activeTab !== 'registro_objeto' && activeTab !== 'bhdigital' && activeTab !== 'legislacao' && activeTab !== 'outros' && (
         <FilterBar
           activeTab={activeTab}
           filters={filters}
@@ -656,6 +657,11 @@ export default function App() {
                   onFailure={() => setActiveTab('mapa')}
                 />
               )
+            )}
+
+            {/* Tab: Registro de Objeto (Inmetro) — 6 registros monitorados */}
+            {activeTab === 'registro_objeto' && (
+              <RegistroObjetoView />
             )}
 
             {/* Tab 6: BHDIGITAL */}

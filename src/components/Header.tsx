@@ -1,6 +1,6 @@
 import React from 'react';
 import { ActiveTab } from '../types';
-import { Map, BarChart3, Table, Printer, FileSignature, AlertTriangle, Layers, LayoutGrid, Scale, Lock, Unlock, Gauge } from 'lucide-react';
+import { Map, BarChart3, Table, Printer, FileSignature, AlertTriangle, Layers, LayoutGrid, Scale, Lock, Unlock, Gauge, FileCheck2 } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -72,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* 2. Barra dos Módulos - Fixa no topo durante a rolagem (sticky top-0) */}
       <header className="bg-white/95 backdrop-blur-xs text-slate-900 shadow-xs border-b border-slate-200/90 sticky top-0 z-40 transition-none">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
-          <nav className={`hidden md:grid ${showOutrosTab ? 'grid-cols-10' : 'grid-cols-9'} w-full gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 border border-slate-200/90 shadow-2xs`}>
+          <nav className={`hidden md:grid ${showOutrosTab ? 'grid-cols-11' : 'grid-cols-10'} w-full gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 border border-slate-200/90 shadow-2xs`}>
             
             {/* 1. Gestão Contratual - Vermelho-Escuro com indicador de cadeado */}
             <button
@@ -186,7 +186,23 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </button>
 
-            {/* 7. Controle de Ofícios - Amarelo/Âmbar com indicador de cadeado */}
+            {/* 7. Registro de Objeto (Inmetro) - Azul */}
+            <button
+              onClick={() => setActiveTab('registro_objeto')}
+              className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl border transition-all duration-150 cursor-pointer min-h-[52px] text-center group ${
+                activeTab === 'registro_objeto'
+                  ? 'bg-blue-600 border-blue-600 text-white shadow-sm ring-2 ring-blue-500/30'
+                  : 'bg-white/80 border-slate-200/80 text-slate-700 hover:bg-blue-50 hover:border-blue-400 hover:text-blue-700 shadow-2xs'
+              }`}
+            >
+              <FileCheck2 className={`w-4 h-4 shrink-0 mb-0.5 transition-colors ${activeTab === 'registro_objeto' ? 'text-white' : 'text-blue-600 group-hover:text-blue-700'}`} />
+              <div className="flex flex-col items-center text-[11.5px] font-bold leading-tight">
+                <span>Registro de</span>
+                <span>Objeto</span>
+              </div>
+            </button>
+
+            {/* 8. Controle de Ofícios - Amarelo/Âmbar com indicador de cadeado */}
             <button
               onClick={() => setActiveTab('interrupcoes')}
               className={`relative flex flex-col items-center justify-center py-2 px-1 rounded-xl border transition-all duration-150 cursor-pointer min-h-[52px] text-center group ${

@@ -1,6 +1,12 @@
 import L from 'leaflet';
 import html2canvas from 'html2canvas-pro';
 import { parseCoordinates } from '../services/dataService';
+import {
+  computeDeclutterLayout,
+  estimateBadgeSize,
+  buildLeaderLineSvgHtml,
+  DECLUTTER_MIN_ZOOM,
+} from './mapDeclutter';
 
 export interface TipoColorInfo {
   type: string;
@@ -128,56 +134,33 @@ export async function captureMap(records: any[]): Promise<string | null> {
   }).addTo(map);
 
   const bounds = L.latLngBounds([]);
-  let pointsCount = 0;
+  const validItems: {
+    id: string;
+    sortKey: string;
+    lat: number;
+    lng: number;
+    color: string;
+    displayTipo: string;
+  }[] = [];
 
-  records.forEach(r => {
+  records.forEach((r, idx) => {
     const coords = extractRecordCoordinates(r);
     if (coords) {
-      pointsCount += 1;
       bounds.extend([coords.lat, coords.lng]);
-      
-      const color = getTypeColor(r.TIPO);
-      const displayTipo = (r.TIPO || '').trim() || 'EQUIP';
-
-      const customIcon = L.divIcon({
-        className: 'custom-leaflet-marker-pdf',
-        html: `
-          <div style="
-            position: absolute;
-            transform: translate(-50%, -50%);
-            background-color: ${color};
-            color: #ffffff;
-            height: 36px;
-            padding: 0 14px;
-            border-radius: 18px;
-            border: 3px solid #ffffff;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.45);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 15px;
-            font-weight: 800;
-            line-height: 1;
-            letter-spacing: 0.4px;
-            white-space: nowrap;
-            box-sizing: border-box;
-          ">
-            <span style="display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1; margin: auto;">
-              ${displayTipo}
-            </span>
-          </div>
-        `,
-        iconSize: [0, 0] as any,
-        iconAnchor: [0, 0],
+      const id = r.id || `pdf-eq-${idx}`;
+      const codigo = (r.CÓDIGO || '').trim();
+      validItems.push({
+        id,
+        sortKey: `${codigo}|${id}`,
+        lat: coords.lat,
+        lng: coords.lng,
+        color: getTypeColor(r.TIPO),
+        displayTipo: (r.TIPO || '').trim() || 'EQUIP',
       });
-
-      L.marker([coords.lat, coords.lng], { icon: customIcon }).addTo(map);
     }
   });
 
-  if (pointsCount === 0 || !bounds.isValid()) {
+  if (validItems.length === 0 || !bounds.isValid()) {
     document.body.removeChild(mapDiv);
     return null;
   }
@@ -189,6 +172,88 @@ export async function captureMap(records: any[]): Promise<string | null> {
     // Generous padding to prevent labels from touching edges and appropriate maxZoom
     map.fitBounds(bounds, { padding: [120, 120], maxZoom: 15 });
   }
+
+  // Apply the exact same two-state zoom rule as the live map:
+  // zoom < DECLUTTER_MIN_ZOOM => natural positions (offsets = 0, no leader lines/anchor dots)
+  // zoom >= DECLUTTER_MIN_ZOOM => declutter/spiderfy active
+  const declutterScale = 1.5;
+  const shouldDeclutter = map.getZoom() >= DECLUTTER_MIN_ZOOM;
+
+  const declutterLayout = shouldDeclutter
+    ? computeDeclutterLayout(
+        validItems.map((it) => {
+          const pt = map.latLngToLayerPoint([it.lat, it.lng]);
+          const size = estimateBadgeSize(it.displayTipo, declutterScale);
+          return {
+            id: it.id,
+            sortKey: it.sortKey,
+            x: pt.x,
+            y: pt.y,
+            label: it.displayTipo,
+            width: size.width,
+            height: size.height,
+          };
+        }),
+        { scale: declutterScale }
+      )
+    : new Map();
+
+  validItems.forEach((it) => {
+    const pos = declutterLayout.get(it.id);
+    const offsetX = pos ? pos.offsetX : 0;
+    const offsetY = pos ? pos.offsetY : 0;
+    const isDisplaced = pos ? pos.isDisplaced : false;
+
+    if (isDisplaced) {
+      const leaderIcon = L.divIcon({
+        className: 'custom-leaflet-leader-pdf',
+        html: buildLeaderLineSvgHtml(offsetX, offsetY, declutterScale),
+        iconSize: [0, 0] as any,
+        iconAnchor: [0, 0],
+      });
+      L.marker([it.lat, it.lng], {
+        icon: leaderIcon,
+        interactive: false,
+        pane: 'shadowPane',
+      }).addTo(map);
+    }
+
+    const customIcon = L.divIcon({
+      className: 'custom-leaflet-marker-pdf',
+      html: `
+        <div style="
+          position: absolute;
+          transform: translate(calc(-50% + ${offsetX}px), calc(-50% + ${offsetY}px));
+          background-color: ${it.color};
+          color: #ffffff;
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 18px;
+          border: 3px solid #ffffff;
+          box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 15px;
+          font-weight: 800;
+          line-height: 1;
+          letter-spacing: 0.4px;
+          white-space: nowrap;
+          box-sizing: border-box;
+        ">
+          <span style="display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1; margin: auto;">
+            ${it.displayTipo}
+          </span>
+        </div>
+      `,
+      iconSize: [0, 0] as any,
+      iconAnchor: [0, 0],
+    });
+
+    L.marker([it.lat, it.lng], { icon: customIcon }).addTo(map);
+  });
 
   // Wait for tiles to finish loading
   await new Promise<void>((resolve) => {

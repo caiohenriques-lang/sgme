@@ -3,6 +3,12 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { EquipmentRecord, FilterState } from '../types';
 import { exportMapWithFiltersPdf } from '../utils/pdfExport';
+import {
+  computeDeclutterLayout,
+  estimateBadgeSize,
+  buildLeaderLineSvgHtml,
+  DECLUTTER_MIN_ZOOM,
+} from '../utils/mapDeclutter';
 import { FileDown, Loader2, Layers } from 'lucide-react';
 
 export interface MapViewHandle {
@@ -138,9 +144,16 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
     const mapContainerRef = useRef<HTMLDivElement>(null);
     const mapInstanceRef = useRef<L.Map | null>(null);
     const markersLayerRef = useRef<L.LayerGroup | null>(null);
+    const leaderLinesLayerRef = useRef<L.LayerGroup | null>(null);
+    const badgeMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+    const leaderMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+    const lastOffsetsRef = useRef<Map<string, string>>(new Map());
+    const markerMetaRef = useRef<Map<string, { color: string; displayTipo: string; tooltipText: string; record: EquipmentRecord }>>(new Map());
+    const validRecordsRef = useRef<EquipmentRecord[]>([]);
     const isInitialViewSettledRef = useRef<boolean>(false);
     const prevFiltersKeyRef = useRef<string>('');
     const onSelectRecordRef = useRef(onSelectRecord);
+    const applyDeclutterRef = useRef<() => void>(() => {});
 
     useEffect(() => {
       onSelectRecordRef.current = onSelectRecord;
@@ -199,36 +212,210 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
     }
   };
 
+  const createBadgeIcon = (
+    color: string,
+    displayTipo: string,
+    tooltipText: string,
+    offsetX: number,
+    offsetY: number
+  ) =>
+    L.divIcon({
+      className: 'custom-leaflet-marker-clean',
+      html: `
+        <div style="
+          position: absolute;
+          transform: translate(calc(-50% + ${offsetX}px), calc(-50% + ${offsetY}px));
+          background-color: ${color};
+          color: #ffffff;
+          height: 24px;
+          padding: 0 8px;
+          border-radius: 12px;
+          border: 2px solid #ffffff;
+          box-shadow: 0 3px 8px rgba(0,0,0,0.38);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          font-size: 10px;
+          font-weight: 800;
+          line-height: 1;
+          letter-spacing: 0.2px;
+          white-space: nowrap;
+          cursor: pointer;
+          box-sizing: border-box;
+        " title="${tooltipText.replace(/"/g, '&quot;')}">
+          <span style="display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1;">${displayTipo}</span>
+        </div>
+      `,
+      iconSize: [0, 0] as any,
+      iconAnchor: [0, 0],
+      popupAnchor: [offsetX, offsetY - 14],
+    });
+
+  const createLeaderIcon = (offsetX: number, offsetY: number) =>
+    L.divIcon({
+      className: 'custom-leaflet-leader-line',
+      html: buildLeaderLineSvgHtml(offsetX, offsetY, 1),
+      iconSize: [0, 0] as any,
+      iconAnchor: [0, 0],
+    });
+
+  // Recalculate visual declutter offsets strictly in screen pixel space (never modifying lat/lng)
+  // Two-state rule: zoom < DECLUTTER_MIN_ZOOM => original overlapping badges (offsets = 0, no leader lines/dots);
+  //                 zoom >= DECLUTTER_MIN_ZOOM => active declutter/spiderfy with leader lines and anchor dots.
+  applyDeclutterRef.current = () => {
+    const map = mapInstanceRef.current;
+    const leaderLayer = leaderLinesLayerRef.current;
+    if (!map || !leaderLayer) return;
+
+    const currentRecords = validRecordsRef.current;
+    if (currentRecords.length === 0) {
+      leaderLayer.clearLayers();
+      leaderMarkersRef.current.clear();
+      return;
+    }
+
+    // Wide view: skip collision math, clear all leader lines/anchor dots, restore natural positions
+    if (map.getZoom() < DECLUTTER_MIN_ZOOM) {
+      if (leaderMarkersRef.current.size > 0) {
+        leaderLayer.clearLayers();
+        leaderMarkersRef.current.clear();
+      }
+      badgeMarkersRef.current.forEach((marker, id) => {
+        if (lastOffsetsRef.current.get(id) === '0,0') return;
+        const meta = markerMetaRef.current.get(id);
+        if (!meta) return;
+        lastOffsetsRef.current.set(id, '0,0');
+        marker.setIcon(
+          createBadgeIcon(meta.color, meta.displayTipo, meta.tooltipText, 0, 0)
+        );
+        marker.setZIndexOffset(0);
+      });
+      return;
+    }
+
+    const paddedBounds = map.getBounds().pad(0.25);
+    const items = [];
+
+    for (const record of currentRecords) {
+      if (!isValidLatLng(record.lat, record.lng)) continue;
+      if (!paddedBounds.contains([record.lat!, record.lng!])) continue;
+      const pt = map.latLngToLayerPoint([record.lat!, record.lng!]);
+      const meta = markerMetaRef.current.get(record.id);
+      const label = meta ? meta.displayTipo : ((record.TIPO || '').trim() || 'EQUIP');
+      const size = estimateBadgeSize(label, 1);
+      items.push({
+        id: record.id,
+        sortKey: `${(record.CÓDIGO || '').trim()}|${record.id}`,
+        x: pt.x,
+        y: pt.y,
+        label,
+        width: size.width,
+        height: size.height,
+      });
+    }
+
+    if (items.length === 0) return;
+
+    const layout = computeDeclutterLayout(items, { scale: 1 });
+
+    layout.forEach((pos, id) => {
+      const marker = badgeMarkersRef.current.get(id);
+      const meta = markerMetaRef.current.get(id);
+      if (!marker || !meta) return;
+
+      const offsetKey = `${pos.offsetX},${pos.offsetY}`;
+      if (lastOffsetsRef.current.get(id) === offsetKey) {
+        return; // Unchanged: avoid DOM churn and keep any open popup intact
+      }
+      lastOffsetsRef.current.set(id, offsetKey);
+
+      marker.setIcon(
+        createBadgeIcon(meta.color, meta.displayTipo, meta.tooltipText, pos.offsetX, pos.offsetY)
+      );
+      marker.setZIndexOffset(pos.isDisplaced ? 10 : 0);
+
+      const existingLeader = leaderMarkersRef.current.get(id);
+      if (pos.isDisplaced) {
+        const leaderIcon = createLeaderIcon(pos.offsetX, pos.offsetY);
+        if (existingLeader) {
+          existingLeader.setIcon(leaderIcon);
+        } else {
+          const lm = L.marker([meta.record.lat!, meta.record.lng!], {
+            icon: leaderIcon,
+            interactive: false,
+            keyboard: false,
+            pane: 'shadowPane',
+          });
+          leaderLayer.addLayer(lm);
+          leaderMarkersRef.current.set(id, lm);
+        }
+      } else if (existingLeader) {
+        leaderLayer.removeLayer(existingLeader);
+        leaderMarkersRef.current.delete(id);
+      }
+    });
+  };
+
+  // Initialize Leaflet map once and bind zoom/pan/resize declutter events
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    // Initialize Leaflet map if not created yet
-    if (!mapInstanceRef.current) {
-      // Centro padrão: Belo Horizonte, MG (-19.92, -43.94)
-      // Zoom inicial consolidado: 14 (referência visual aproximada)
-      const map = L.map(mapContainerRef.current, {
-        center: [-19.92, -43.94],
-        zoom: 14,
-        zoomControl: true,
-      });
+    const map = L.map(mapContainerRef.current, {
+      center: [-19.92, -43.94],
+      zoom: 14,
+      zoomControl: true,
+    });
 
-      // Google Maps Tile Layer
-      L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
-        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
-        attribution: '&copy; Google Maps | GEAPI PBH',
-        maxZoom: 20,
-      }).addTo(map);
+    L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      attribution: '&copy; Google Maps | GEAPI PBH',
+      maxZoom: 20,
+    }).addTo(map);
 
-      markersLayerRef.current = L.layerGroup().addTo(map);
-      mapInstanceRef.current = map;
-    }
+    leaderLinesLayerRef.current = L.layerGroup().addTo(map);
+    markersLayerRef.current = L.layerGroup().addTo(map);
+    mapInstanceRef.current = map;
 
+    const handleViewChange = () => {
+      applyDeclutterRef.current();
+    };
+
+    map.on('zoomend', handleViewChange);
+    map.on('moveend', handleViewChange);
+    map.on('resize', handleViewChange);
+
+    return () => {
+      map.off('zoomend', handleViewChange);
+      map.off('moveend', handleViewChange);
+      map.off('resize', handleViewChange);
+      map.remove();
+      mapInstanceRef.current = null;
+      markersLayerRef.current = null;
+      leaderLinesLayerRef.current = null;
+      badgeMarkersRef.current.clear();
+      leaderMarkersRef.current.clear();
+      lastOffsetsRef.current.clear();
+      markerMetaRef.current.clear();
+      isInitialViewSettledRef.current = false;
+    };
+  }, []);
+
+  // Build individual markers for every EquipmentRecord (never collapsing into numeric clusters)
+  useEffect(() => {
     const map = mapInstanceRef.current;
     const markersLayer = markersLayerRef.current;
-
-    if (!map || !markersLayer) return;
+    const leaderLayer = leaderLinesLayerRef.current;
+    if (!map || !markersLayer || !leaderLayer) return;
 
     markersLayer.clearLayers();
+    leaderLayer.clearLayers();
+    badgeMarkersRef.current.clear();
+    leaderMarkersRef.current.clear();
+    lastOffsetsRef.current.clear();
+    markerMetaRef.current.clear();
+    validRecordsRef.current = validRecords;
 
     if (validRecords.length === 0) {
       return;
@@ -236,7 +423,7 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
 
     const bounds = L.latLngBounds([]);
 
-    // Group records sharing exact same coordinate (rounded to 5 decimals ~ 1 meter)
+    // Group references sharing exact same coordinate (~1m) strictly to preserve co-located popup navigation
     const coordMap = new Map<string, EquipmentRecord[]>();
     validRecords.forEach((record) => {
       if (!isValidLatLng(record.lat, record.lng)) return;
@@ -248,65 +435,44 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
     });
 
     coordMap.forEach((groupRecords) => {
-      // Sort in ascending order by CÓDIGO (natural alphanumeric: e.g. KBH00021, KBH00022, KBH00023)
+      // Deterministic sort in ascending order by CÓDIGO
       groupRecords.sort((a, b) => {
         const codA = (a.CÓDIGO || '').trim();
         const codB = (b.CÓDIGO || '').trim();
-        return codA.localeCompare(codB, undefined, { numeric: true, sensitivity: 'base' });
+        const cmp = codA.localeCompare(codB, undefined, { numeric: true, sensitivity: 'base' });
+        return cmp !== 0 ? cmp : a.id.localeCompare(b.id);
       });
+    });
 
-      const primaryRecord = groupRecords[0];
-      const lat = primaryRecord.lat!;
-      const lng = primaryRecord.lng!;
-      const isCoLocated = groupRecords.length > 1;
+    // Render one marker per EquipmentRecord anchored to its TRUE geographic lat/lng
+    validRecords.forEach((record) => {
+      if (!isValidLatLng(record.lat, record.lng)) return;
+      const lat = record.lat!;
+      const lng = record.lng!;
+      const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+      const coLocatedGroup = coordMap.get(key) || [record];
+      const isCoLocated = coLocatedGroup.length > 1;
 
-      const color = getTypeColor(primaryRecord.TIPO);
-      const rawTipo = (primaryRecord.TIPO || '').trim();
+      const color = getTypeColor(record.TIPO);
+      const rawTipo = (record.TIPO || '').trim();
       const displayTipo = rawTipo || 'EQUIP';
 
-      // Title tooltip
       const tooltipText = isCoLocated
-        ? `${groupRecords.length} equipamentos neste ponto: ${groupRecords.map((r) => `${r.CÓDIGO || ''} (${r.TIPO || ''})`).join(', ')} - ${primaryRecord['ENDEREÇO COMPLETO'] || ''}`
-        : `${primaryRecord.CÓDIGO || ''} (${displayTipo}) - ${primaryRecord['ENDEREÇO COMPLETO'] || ''}`;
+        ? `${record.CÓDIGO || ''} (${displayTipo}) — ${coLocatedGroup.length} equipamentos neste ponto - ${record['ENDEREÇO COMPLETO'] || ''}`
+        : `${record.CÓDIGO || ''} (${displayTipo}) - ${record['ENDEREÇO COMPLETO'] || ''}`;
 
-      // Create custom HTML marker icon with TIPO written inside (strictly NO counter badge on pin)
-      const customIcon = L.divIcon({
-        className: 'custom-leaflet-marker-clean',
-        html: `
-          <div style="
-            position: absolute;
-            transform: translate(-50%, -50%);
-            background-color: ${color};
-            color: #ffffff;
-            height: 24px;
-            padding: 0 8px;
-            border-radius: 12px;
-            border: 2px solid #ffffff;
-            box-shadow: 0 3px 8px rgba(0,0,0,0.38);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            font-size: 10px;
-            font-weight: 800;
-            line-height: 1;
-            letter-spacing: 0.2px;
-            white-space: nowrap;
-            cursor: pointer;
-            box-sizing: border-box;
-          " title="${tooltipText}">
-            <span style="display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1;">${displayTipo}</span>
-          </div>
-        `,
-        iconSize: [0, 0] as any,
-        iconAnchor: [0, 0],
-        popupAnchor: [0, -14],
+      markerMetaRef.current.set(record.id, {
+        color,
+        displayTipo,
+        tooltipText,
+        record,
       });
 
-      const marker = L.marker([lat, lng], { icon: customIcon });
+      const marker = L.marker([lat, lng], {
+        icon: createBadgeIcon(color, displayTipo, tooltipText, 0, 0),
+      });
 
-      // Popup Content - Alinhado aos padrões institucionais claros do portal GEAPI
+      // Popup Content bound strictly to this clicked EquipmentRecord (preserving co-located chip navigation)
       const popupDiv = document.createElement('div');
       popupDiv.className = 'p-1 text-slate-900 max-w-xs';
       popupDiv.innerHTML = `
@@ -314,37 +480,37 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
           
           <!-- Cabeçalho: Código e Badge de Tipo -->
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px;">
-            <strong style="color: #0f172a; font-size: 13.5px; font-weight: 800; letter-spacing: -0.2px;">${primaryRecord.CÓDIGO || 'Sem Código'}</strong>
+            <strong style="color: #0f172a; font-size: 13.5px; font-weight: 800; letter-spacing: -0.2px;">${record.CÓDIGO || 'Sem Código'}</strong>
             <span style="background-color: ${color}15; color: ${color}; border: 1px solid ${color}40; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
-              ${primaryRecord.TIPO || 'TIPO N/A'}
+              ${record.TIPO || 'TIPO N/A'}
             </span>
           </div>
 
           <!-- Endereço -->
           <div style="margin-bottom: 6px; color: #334155; font-size: 11.5px; font-weight: 600; line-height: 1.35;">
-            📍 ${primaryRecord['ENDEREÇO COMPLETO'] || 'Sem endereço'}
+            📍 ${record['ENDEREÇO COMPLETO'] || 'Sem endereço'}
           </div>
 
           <!-- Informações de Contrato e Faixas -->
           <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">
-            Contrato: <strong style="color: #1e293b;">${primaryRecord.CONTRATO || '-'}</strong> | Faixas: <strong style="color: #1e293b;">${primaryRecord.FAIXAS || '-'}</strong>
+            Contrato: <strong style="color: #1e293b;">${record.CONTRATO || '-'}</strong> | Faixas: <strong style="color: #1e293b;">${record.FAIXAS || '-'}</strong>
           </div>
 
-          <!-- Destaque visual da Situação (Verdinho, Roxo, Laranja/Âmbar, Rosa/Vermelho) -->
-          <div style="font-size: 11px; margin-bottom: ${primaryRecord['Data de Desligamento'] ? '5px' : '8px'}; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+          <!-- Destaque visual da Situação -->
+          <div style="font-size: 11px; margin-bottom: ${record['Data de Desligamento'] ? '5px' : '8px'}; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
             <span style="color: #64748b; font-weight: 600;">Situação:</span>
-            ${getSituacaoBadgeHtml(primaryRecord.Situação)}
+            ${getSituacaoBadgeHtml(record.Situação)}
           </div>
 
           <!-- Data de Desligamento (se houver) -->
-          ${primaryRecord['Data de Desligamento'] ? `
+          ${record['Data de Desligamento'] ? `
             <div style="font-size: 10.5px; color: #dc2626; background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 3px 7px; margin-bottom: 8px; font-weight: 600;">
-              Data de Desligamento: <strong>${primaryRecord['Data de Desligamento']}</strong>
+              Data de Desligamento: <strong>${record['Data de Desligamento']}</strong>
             </div>
           ` : ''}
 
-          <!-- Botão Ver Ficha Completa (com Lupa Vetorial SVG branca nítida e harmônica) -->
-          <button id="btn-detail-${primaryRecord.id}" style="
+          <!-- Botão Ver Ficha Completa -->
+          <button id="btn-detail-${record.id}" style="
             width: 100%;
             background-color: #2563eb;
             color: #ffffff;
@@ -365,10 +531,10 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <span>${isCoLocated ? `Ver Ficha Completa (${groupRecords.length} Equipamentos)` : 'Ver Ficha Completa'}</span>
+            <span>${isCoLocated ? `Ver Ficha Completa (${coLocatedGroup.length} Equipamentos)` : 'Ver Ficha Completa'}</span>
           </button>
 
-          <!-- Quadro de Equipamentos Co-localizados (ABAIXO do botão "Ver Ficha Completa", ordenado em ordem crescente) -->
+          <!-- Quadro de Equipamentos Co-localizados -->
           ${isCoLocated ? `
             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 9px; margin-top: 8px;">
               <div style="display: flex; align-items: center; font-size: 10.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">
@@ -378,17 +544,17 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
                     <polyline points="2 17 12 22 22 17"></polyline>
                     <polyline points="2 12 12 17 22 12"></polyline>
                   </svg>
-                  ${groupRecords.length} equipamentos neste ponto:
+                  ${coLocatedGroup.length} equipamentos neste ponto:
                 </span>
               </div>
               <div style="display: flex; flex-wrap: wrap; gap: 4px;">
-                ${groupRecords.map((r, i) => {
-                  const isPrimary = r.id === primaryRecord.id;
+                ${coLocatedGroup.map((r, i) => {
+                  const isCurrent = r.id === record.id;
                   return `
-                    <button id="btn-popup-chip-${primaryRecord.id}-${i}" style="
-                      background-color: ${isPrimary ? '#2563eb' : '#ffffff'};
-                      color: ${isPrimary ? '#ffffff' : '#1e293b'};
-                      border: 1px solid ${isPrimary ? '#1d4ed8' : '#cbd5e1'};
+                    <button id="btn-popup-chip-${record.id}-${i}" style="
+                      background-color: ${isCurrent ? '#2563eb' : '#ffffff'};
+                      color: ${isCurrent ? '#ffffff' : '#1e293b'};
+                      border: 1px solid ${isCurrent ? '#1d4ed8' : '#cbd5e1'};
                       font-size: 10px;
                       font-weight: 700;
                       padding: 2.5px 6.5px;
@@ -411,19 +577,19 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
       marker.bindPopup(popupDiv);
 
       marker.on('popupopen', () => {
-        const btn = document.getElementById(`btn-detail-${primaryRecord.id}`);
+        const btn = document.getElementById(`btn-detail-${record.id}`);
         if (btn) {
           btn.onmouseenter = () => { btn.style.backgroundColor = '#1d4ed8'; };
           btn.onmouseleave = () => { btn.style.backgroundColor = '#2563eb'; };
           btn.onclick = () => {
-            onSelectRecordRef.current(primaryRecord);
+            onSelectRecordRef.current(record);
           };
         }
         if (isCoLocated) {
-          groupRecords.forEach((r, idx) => {
-            const chipBtn = document.getElementById(`btn-popup-chip-${primaryRecord.id}-${idx}`);
+          coLocatedGroup.forEach((r, idx) => {
+            const chipBtn = document.getElementById(`btn-popup-chip-${record.id}-${idx}`);
             if (chipBtn) {
-              if (r.id !== primaryRecord.id) {
+              if (r.id !== record.id) {
                 chipBtn.onmouseenter = () => {
                   chipBtn.style.backgroundColor = '#f1f5f9';
                   chipBtn.style.borderColor = '#94a3b8';
@@ -442,6 +608,8 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
       });
 
       markersLayer.addLayer(marker);
+      badgeMarkersRef.current.set(record.id, marker);
+      lastOffsetsRef.current.set(record.id, '0,0');
       bounds.extend([lat, lng]);
     });
 
@@ -451,11 +619,9 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
       if (!isInitialViewSettledRef.current) {
         isInitialViewSettledRef.current = true;
         prevFiltersKeyRef.current = currentFiltersKey;
-        // Na abertura inicial, garante visualização com o centro de BH e zoom 14
         map.setView([-19.92, -43.94], 14);
         map.invalidateSize();
       } else if (currentFiltersKey !== prevFiltersKeyRef.current) {
-        // Usuário aplicou/modificou filtros que justificam fitBounds
         prevFiltersKeyRef.current = currentFiltersKey;
         if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
           map.setView(bounds.getCenter(), 16);
@@ -464,6 +630,9 @@ export const MapView = React.forwardRef<MapViewHandle, MapViewProps>(
         }
       }
     }
+
+    // Apply declutter layout immediately for the active viewport/zoom
+    applyDeclutterRef.current();
   }, [validRecords, filters]);
 
   return (

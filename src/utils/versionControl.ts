@@ -6,15 +6,75 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.103';
-export const BUILD_DATE = '18/12/2026';
+export const APP_VERSION = 'v3.7.109';
+export const BUILD_DATE = '22/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
+  {
+    version: 'v3.7.109',
+    date: '22/12/2026',
+    tag: 'Desacoplamento do Ambiente de Consulta ao INMETRO',
+    isLatest: true,
+    changes: [
+      'Remoção da Obrigatoriedade de Variáveis Opcionais (.env.example): Removidas as declarações RESEND_API_KEY, RESEND_FROM_EMAIL, REGISTRO_OBJETO_EMAIL_TO e CRON_SECRET do .env.example para eliminar a solicitação obrigatória na inicialização. O suporte permanece 100% opcional no servidor apenas quando o envio de e-mail ou cron protegido for efetivamente acionado.',
+      'Banner Único e Linhas Neutras no Registro de Objeto (src/components/RegistroObjetoView.tsx, src/shared/registroObjetoConfig.ts, src/server/registroObjetoService.ts): Eliminada a repetição de 6 badges "Erro de consulta". Quando o INMETRO não responde neste ambiente sem snapshot válido anterior, é exibido um único aviso acima da tabela ("Não foi possível consultar o INMETRO neste ambiente.") e linhas neutras com "—"; quando há snapshot válido anterior, exibe "Exibindo última verificação disponível." preservando os dados.',
+      'Endpoint Temporário de Diagnóstico (api/registro-objeto/diagnostic.ts, server.ts): Criado GET /api/registro-objeto/diagnostic testando exclusivamente o registro 007549/2013 e retornando apenas { reachable, httpStatus, elapsedMs, errorCode }, sem stack trace nem dados sensíveis, além de tratamento seguro para filesystem somente leitura na Vercel.'
+    ]
+  },
+  {
+    version: 'v3.7.108',
+    date: '22/12/2026',
+    tag: 'Correção da Consulta ao Registro de Objeto do INMETRO',
+    changes: [
+      'Cliente HTTP Backend Robusto (src/server/registroObjetoService.ts): Substituído fetch nativo/Undici por https.request (family: 4, redirect restrito ao host registro.inmetro.gov.br, timeout controlado de 15s, detecção automática de charset UTF-8/ISO-8859-1 e cabeçalhos de navegador), com diagnóstico completo (code, errno, syscall, address, port, cause, tempo) registrado apenas no log do servidor.',
+      'Interface Simplificada e Sem Erro Cru (src/components/RegistroObjetoView.tsx): Removido o subtítulo superior e os textos técnicos do rodapé; removida a exibição de "fetch failed" na tabela/cards (mantendo apenas o badge discreto "Erro de consulta" quando necessário) e adicionados segundos em "Última verificação".',
+      'Desacoplamento de Variáveis Opcionais e Parser Refinado (src/server/registroObjetoService.ts): E-mail e cron permanecem 100% opcionais e não bloqueiam a aba nem a consulta manual dos 6 registros. Parser ampliado para variações de rótulos de Marca/Modelo, mantendo os últimos dados válidos em caso de falha temporária.'
+    ]
+  },
+  {
+    version: 'v3.7.107',
+    date: '22/12/2026',
+    tag: 'Módulo Registro de Objeto (Inmetro) — 6 Registros Monitorados',
+    changes: [
+      'Nova Aba Registro de Objeto (src/components/RegistroObjetoView.tsx, Header.tsx, MobileBottomNav.tsx, App.tsx): Posicionada imediatamente ao lado de Controle de Aferições no desktop e no mobile, com layout responsivo, cards de resumo, última verificação, links clicáveis para o portal oficial do Inmetro e badges de status (verde, âmbar e vermelho).',
+      'Escopo Restrito a Exatamente 6 Registros (src/shared/registroObjetoConfig.ts): Allowlist estrita contendo somente 007549/2013, 009561/2014, 006306/2017, 003527/2014, 010129/2013 e 009846/2019 (sem qualquer inclusão, consulta, snapshot ou alerta para 006715/2020 e 005387/2020).',
+      'Backend, Snapshot e Rotina Semanal (src/server/registroObjetoService.ts, server.ts, api/registro-objeto/cron.ts, vercel.json): Consultas realizadas exclusivamente no servidor com parser HTML, snapshot persistente em data/registro_objeto_snapshot.json, detecção de mudança de status, alertas e envio semanal por e-mail (toda segunda-feira às 08:00, horário de Brasília) via credenciais de ambiente (RESEND_API_KEY, REGISTRO_OBJETO_EMAIL_TO, CRON_SECRET).'
+    ]
+  },
+  {
+    version: 'v3.7.106',
+    date: '22/12/2026',
+    tag: 'Declutter de Equipamentos Restrito ao Zoom Aproximado',
+    changes: [
+      'Limiar Simples de Dois Estados (src/utils/mapDeclutter.ts): Adicionada a constante compartilhada DECLUTTER_MIN_ZOOM = 16, definida após simulação na base real de BH (650 equipamentos): em zoom < 16 os badges permanecem nas coordenadas naturais com sobreposição permitida, e em zoom ≥ 16 o declutter elimina todas as colisões residuais.',
+      'Monitoramento Espacial Sem Clusters (src/components/MapView.tsx): Garantida ausência total de bolas pretas, círculos agregados ou contadores numéricos. Abaixo de zoom 16, o algoritmo de colisão não é executado, leader lines e bolinhas de âncora são removidas e todos os offsets retornam a (0, 0). A partir de zoom 16 (incluindo flyTo zoom 18 ao clicar na tabela), o declutter/spiderfy ativa com separação determinística, leader line (1.8px slate-600) e bolinha do ponto real (6.4px slate-900).',
+      'Coerência na Exportação PDF (src/utils/mapExport.ts): Reutilizado o mesmo limiar DECLUTTER_MIN_ZOOM sem lógica de cluster e sem alterar fitBounds, mantendo comportamento natural em zoom aberto e declutter ativo em zoom aproximado.'
+    ]
+  },
+  {
+    version: 'v3.7.105',
+    date: '22/12/2026',
+    tag: 'Reforço Visual da Leader Line e do Ponto Real no Mapa',
+    changes: [
+      'Leader Line Mais Evidente (src/utils/mapDeclutter.ts): Espessura aumentada de 1px para 1.8px em slate-600 (#475569) com opacidade 0.84, extremidades arredondadas, sem seta e halo branco sutil (3.2px, opacidade 0.6) para manter leitura limpa sobre vias e rótulos do mapa.',
+      'Bolinha do Local Real Destacada (src/utils/mapDeclutter.ts): Marcador de âncora ampliado para ~6.4px de diâmetro (r=3.2px) com preenchimento sólido slate-900 (#0f172a), contorno branco de 1.5px e halo externo sutil (r=5.5px, opacidade 0.16), exibido somente quando há deslocamento visual.',
+      'Consistência e Preservação: Atualização refletida automaticamente tanto no Monitoramento Espacial (MapView.tsx) quanto na exportação PDF (mapExport.ts, escala 1.5x), preservando integralmente o algoritmo de declutter, coordenadas reais, cliques, popups e filtros.'
+    ]
+  },
+  {
+    version: 'v3.7.104',
+    date: '22/12/2026',
+    tag: 'Desaglomeração Visual de Equipamentos no Mapa',
+    changes: [
+      'Algoritmo Compartilhado de Declutter / Spiderfy Visual (src/utils/mapDeclutter.ts): Criado motor determinístico baseado em coordenadas projetadas em tela (latLngToLayerPoint) com hash espacial e estimativa real de largura/altura dos badges. Detecta colisões visuais (AABB com margem e limiar de 38px) e distribui equipamentos sem alterar lat/lng: 2 em lados opostos, 3 a ~120°, 4 a ~90° (45° rotacionado) e 5+ em anéis concêntricos, com retorno progressivo a offset (0, 0) quando há espaço físico.',
+      'Monitoramento Espacial Individualizado (src/components/MapView.tsx): Cada equipamento com coordenadas válidas passa a exibir seu próprio badge colorido (sem clusters numéricos nem contadores), mantendo âncora geográfica original e linha de conexão SVG discreta (1px, slate, baixa opacidade) em shadowPane somente quando deslocado. Popups, cliques, chips de co-localizados e reutilização de markers (sem fechar popups em zoomend/moveend/resize) foram preservados integralmente.',
+      'Coerência na Exportação PDF (src/utils/mapExport.ts): Reutilizado o mesmo helper computeDeclutterLayout (escala 1.5x compatível com badges de exportação 1920x1080) após definição de bounds/zoom, garantindo consistência visual entre mapa interativo e PDF gerado.'
+    ]
+  },
   {
     version: 'v3.7.103',
     date: '18/12/2026',
     tag: 'Ocultação Temporária da Aba Outros',
-    isLatest: true,
     changes: [
       'Navegação Desktop (src/components/Header.tsx): Ocultado temporariamente o botão da aba OUTROS por meio da flag showOutrosTab = false e ajustada a grade do menu de grid-cols-10 para grid-cols-9 para evitar espaço vazio.',
       'Navegação Mobile (src/components/MobileBottomNav.tsx): Ocultado temporariamente o botão da aba Outros por meio da flag showOutrosTab = false, redistribuindo automaticamente os demais módulos na barra inferior.',
