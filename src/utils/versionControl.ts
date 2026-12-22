@@ -6,15 +6,35 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.116';
+export const APP_VERSION = 'v3.7.118';
 export const BUILD_DATE = '22/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.118',
+    date: '22/12/2026',
+    tag: 'Teste INMETRO via Vercel São Paulo',
+    isLatest: true,
+    changes: [
+      'Endpoint Mínimo de Diagnóstico (api/registro-objeto.ts): Criada função serverless GET /api/registro-objeto?numero=... sem dependências extras, com whitelist estrita dos 6 registros oficiais, host fixo registro.inmetro.gov.br (redirecionamentos travados em HTTPS no mesmo domínio), timeout de 18s, decodificação UTF-8/ISO-8859-1, extração leve de Status (restrita à seção Detalhes do Registro) e Concessão, além de resposta JSON sanitizada informando a região efetiva de execução (VERCEL_REGION).',
+      'Região Dedicada no Vercel (vercel.json): Configurado functions["api/registro-objeto.ts"].regions = ["gru1"] (São Paulo, Brasil) sem alterar a região global do Portal nem outros módulos.',
+      'Preservação de Arquitetura: Apps Script (scripts/apps-script-registro-objeto.gs), RegistroObjetoView e registroObjetoService mantidos inalterados até a validação real do endpoint publicado em gru1.'
+    ]
+  },
+  {
+    version: 'v3.7.117',
+    date: '22/12/2026',
+    tag: 'Consolidação do Registro de Objeto',
+    changes: [
+      'Remoção de Arquiteturas Descontinuadas: Excluída a pasta cloud-run/inmetro-reader/ (package.json, server.js, Dockerfile e README.md) e removida a dependência sem uso cheerio do package.json.',
+      'Apps Script Consolidado (scripts/apps-script-registro-objeto.gs): Substituídas as propriedades antigas de Cloud Run por REGISTRO_OBJETO_API_URL (obrigatória) e REGISTRO_OBJETO_API_TOKEN (opcional). O script não tenta mais acessar registro.inmetro.gov.br diretamente e mantém configurarRegistroObjeto() como função única (cria/oculta REGISTRO_OBJETO, atualiza os 6 registros, registra o gid exclusivo e instala o gatilho semanal somente após sucesso).',
+      'Preservação Integral do Portal: RegistroObjetoView e registroObjetoService mantidos lendo CSV publicado da aba REGISTRO_OBJETO em estado inicial neutro (Monitorados = 6, demais KPIs "—" e "Aguardando primeira coleta automática."), sem botão "Verificar agora" e sem alterar nenhum outro módulo.'
+    ]
+  },
+  {
     version: 'v3.7.116',
     date: '22/12/2026',
     tag: 'Coletor INMETRO com Saída no Brasil',
-    isLatest: true,
     changes: [
       'Microsserviço Independente Cloud Run (cloud-run/inmetro-reader/): Criado serviço Node.js sem dependências externas para região southamerica-east1 (São Paulo) com Dockerfile não-root, GET /health, GET /registro?numero=... e /registro/:numero, whitelist estrita dos 6 registros oficiais, host fixo registro.inmetro.gov.br (sem proxy aberto), timeout de 18s, proteção Bearer via INMETRO_READER_TOKEN e parser de Status, Concessão e Marca/Modelo (sem Empresa e filtrando descrições de infração).',
       'Apps Script Simplificado (scripts/apps-script-registro-objeto.gs): Ajustado para consumir o JSON do endpoint brasileiro via Script Properties (INMETRO_READER_PREFIX e INMETRO_READER_TOKEN), mantendo configurarRegistroObjeto() como função única que cria/oculta a aba REGISTRO_OBJETO, valida 007549/2013 primeiro, atualiza os 6 registros, registra o gid exclusivo e instala o gatilho semanal somente após sucesso real.'

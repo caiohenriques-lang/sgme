@@ -1,28 +1,38 @@
 /**
- * GEAPI — Registro de Objeto (INMETRO) — Google Apps Script (Cliente Cloud Run/SP)
+ * GEAPI — Registro de Objeto (INMETRO) — Google Apps Script Consolidado
  *
  * Planilha vinculada (já existente):
  * https://docs.google.com/spreadsheets/d/1C3FrkRmuJHdnf9WAejP2U_cHC-tWEKJn-jPjYwdTfGc/edit
  *
- * CONFIGURAÇÃO (Script Properties):
- * Extensões -> Apps Script -> Configurações do projeto -> Propriedades do script:
- * - INMETRO_READER_PREFIX : URL base do serviço Cloud Run (ex.: https://geapi-inmetro-reader-xxxx.a.run.app)
- * - INMETRO_READER_TOKEN  : Mesmo segredo configurado na variável INMETRO_READER_TOKEN do Cloud Run
+ * FLUXO:
+ * INMETRO -> ponte externa simples de leitura -> Google Apps Script
+ *         -> aba oculta REGISTRO_OBJETO -> Portal GEAPI lê CSV dessa aba
  *
- * USO (apenas 1 função):
+ * PROPRIEDADES DO SCRIPT (Extensões -> Apps Script -> Configurações do projeto):
+ * - REGISTRO_OBJETO_API_URL   (obrigatória): URL base da ponte externa de leitura
+ *   Ex.: https://sua-ponte-externa.exemplo.br
+ * - REGISTRO_OBJETO_API_TOKEN (opcional): Token Bearer, se a ponte exigir autenticação
+ *
+ * COMO USAR (apenas 1 função):
  * Execute `configurarRegistroObjeto()`.
  *
  * O que ela faz automaticamente:
- * 1. Cria a aba `REGISTRO_OBJETO` se ainda não existir (sem alterar nenhuma aba existente).
+ * 1. Verifica/cria a aba `REGISTRO_OBJETO` (sem alterar nenhuma aba existente).
  * 2. Cria os 7 cabeçalhos (A–G) e inicializa as 6 Portarias oficiais.
- * 3. Consulta `007549/2013` via Cloud Run/SP (Authorization: Bearer <token>).
- * 4. Se HTTP 200 e campos válidos: consulta os outros 5 registros.
- * 5. Preenche a tabela com comparação STATUS ANTERIOR x ATUAL, ALTERADO? e cores.
- * 6. Oculta a aba `REGISTRO_OBJETO` e registra o `gid` exclusivo (NÃO usar 226357776).
- * 7. Instala automaticamente o gatilho semanal (segunda-feira ~08:00, America/Sao_Paulo).
+ * 3. Consulta a ponte externa configurada em REGISTRO_OBJETO_API_URL.
+ *    (O Apps Script NÃO acessa mais registro.inmetro.gov.br diretamente.)
+ * 4. Preenche os 6 registros com comparação STATUS ANTERIOR x ATUAL, ALTERADO? e cores.
+ * 5. Oculta a aba `REGISTRO_OBJETO`.
+ * 6. Instala gatilho semanal (segunda-feira ~08:00, America/Sao_Paulo) SOMENTE após sucesso.
+ * 7. Registra no Logger o `gid` exclusivo da aba (NÃO usar 226357776).
  *
- * Se INMETRO_READER_PREFIX / TOKEN estiverem ausentes ou 007549/2013 falhar:
- * PARA sem instalar o gatilho e registra mensagem clara no Logger.
+ * Formato JSON esperado da ponte externa (GET {API_URL}/registro?numero={PORTARIA}):
+ * {
+ *   "numeroRegistro": "007549/2013",
+ *   "status": "Ativo",
+ *   "concessao": "10/09/2013",
+ *   "marcaModelo": ["Consilux Speed Control II", "CSC-II", "CSC IV"]
+ * }
  */
 
 const SHEET_NAME = 'REGISTRO_OBJETO';
@@ -48,9 +58,9 @@ const SHEET_HEADERS = [
 ];
 
 /**
- * FUNÇÃO ÚNICA PRINCIPAL:
- * Prepara e oculta REGISTRO_OBJETO, valida 007549/2013 no Cloud Run/SP,
- * atualiza os 6 registros e instala o gatilho semanal somente após sucesso real.
+ * FUNÇÃO PRINCIPAL ÚNICA:
+ * Prepara e oculta REGISTRO_OBJETO, consulta a ponte externa para os 6 registros,
+ * atualiza a aba, registra o gid e instala o gatilho semanal somente após sucesso real.
  */
 function configurarRegistroObjeto() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -58,7 +68,7 @@ function configurarRegistroObjeto() {
     throw new Error('Este script precisa estar vinculado à planilha existente (Extensões -> Apps Script).');
   }
 
-  // 1. Cria (se não existir), estrutura e oculta a aba sem tocar em nenhuma aba existente
+  // 1. Verifica/cria, inicializa cabeçalhos + 6 Portarias e oculta a aba
   const sheetInfo = prepararAbaOculta_(ss);
   const sheet = sheetInfo.sheet;
 
@@ -68,23 +78,25 @@ function configurarRegistroObjeto() {
   Logger.log('URL base da planilha: ' + ss.getUrl());
   Logger.log('Oculta: ' + (sheet.isSheetHidden() ? 'SIM' : 'NÃO'));
 
-  // 2. Valida Script Properties obrigatórias do endpoint brasileiro
-  const config = obterConfigCloudRun_();
-  if (!config.prefix || !config.token) {
+  // 2. Valida configuração da ponte externa
+  const config = obterConfigPonte_();
+  if (!config.apiUrl) {
     Logger.log(
-      'PARADO: Configure as Propriedades do Script INMETRO_READER_PREFIX e INMETRO_READER_TOKEN antes de continuar.'
+      'PARADO: Configure a Propriedade do Script REGISTRO_OBJETO_API_URL antes de continuar.'
     );
     Logger.log('Gatilho semanal NÃO instalado.');
     return;
   }
 
-  // 3. Primeiro teste obrigatório: 007549/2013
+  // 3. Consulta primeiro 007549/2013 via ponte externa
   const testNumero = '007549/2013';
   let firstData;
   try {
-    firstData = consultarRegistroCloudRun_(testNumero, config);
+    firstData = consultarPonteExterna_(testNumero, config);
     Logger.log(
-      'OK teste 007549/2013 | Status=' +
+      'OK teste ' +
+        testNumero +
+        ' | Status=' +
         firstData.status +
         ' | Concessão=' +
         firstData.concessao +
@@ -92,16 +104,16 @@ function configurarRegistroObjeto() {
         firstData.marcaModelo.join('; ')
     );
   } catch (err) {
-    Logger.log('PARADO: Falha ao consultar 007549/2013 via Cloud Run/SP.');
+    Logger.log('PARADO: Falha ao consultar ' + testNumero + ' pela ponte externa.');
     Logger.log('Detalhe: ' + (err && err.message ? err.message : String(err)));
     Logger.log('Gatilho semanal NÃO instalado.');
     return;
   }
 
-  // 4. Consulta os outros 5 registros e grava tudo na aba oculta
+  // 4. Consulta os outros 5 registros e atualiza a planilha
   atualizarTabela_(sheet, firstData, config);
 
-  // 5. Instala gatilho semanal automaticamente somente após sucesso real
+  // 5. Instala gatilho semanal somente após sucesso real
   instalarGatilhoSemanal_();
   Logger.log(
     'CONCLUÍDO: 6 registros atualizados, aba oculta e gatilho semanal instalado (segunda-feira ~08:00 ' +
@@ -112,7 +124,7 @@ function configurarRegistroObjeto() {
 }
 
 /**
- * Função acionada semanalmente pelo gatilho instalável.
+ * Função acionada pelo gatilho semanal toda segunda-feira ~08:00 (America/Sao_Paulo).
  */
 function atualizarRegistroObjeto() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -120,42 +132,44 @@ function atualizarRegistroObjeto() {
     throw new Error('Planilha ativa não encontrada.');
   }
   const sheet = prepararAbaOculta_(ss).sheet;
-  const config = obterConfigCloudRun_();
-  if (!config.prefix || !config.token) {
-    throw new Error('Propriedades INMETRO_READER_PREFIX / INMETRO_READER_TOKEN não configuradas.');
+  const config = obterConfigPonte_();
+  if (!config.apiUrl) {
+    throw new Error('Propriedade REGISTRO_OBJETO_API_URL não configurada.');
   }
   atualizarTabela_(sheet, null, config);
 }
 
 /* ==================== HELPERS ==================== */
 
-function obterConfigCloudRun_() {
+function obterConfigPonte_() {
   const props = PropertiesService.getScriptProperties();
-  const prefixRaw = String(props.getProperty('INMETRO_READER_PREFIX') || '').trim();
-  const token = String(props.getProperty('INMETRO_READER_TOKEN') || '').trim();
+  const apiUrlRaw = String(props.getProperty('REGISTRO_OBJETO_API_URL') || '').trim();
+  const apiToken = String(props.getProperty('REGISTRO_OBJETO_API_TOKEN') || '').trim();
   return {
-    prefix: prefixRaw.replace(/\/+$/, ''),
-    token: token,
+    apiUrl: apiUrlRaw.replace(/\/+$/, ''),
+    apiToken: apiToken,
   };
 }
 
-function consultarRegistroCloudRun_(numero, config) {
-  const url = config.prefix + '/registro?numero=' + encodeURIComponent(numero);
-  const response = UrlFetchApp.fetch(url, {
+function consultarPonteExterna_(numero, config) {
+  const endpoint = config.apiUrl + '/registro?numero=' + encodeURIComponent(numero);
+  const headers = { Accept: 'application/json' };
+  if (config.apiToken) {
+    headers.Authorization = 'Bearer ' + config.apiToken;
+  }
+
+  const response = UrlFetchApp.fetch(endpoint, {
     method: 'get',
     muteHttpExceptions: true,
     followRedirects: false,
-    headers: {
-      Authorization: 'Bearer ' + config.token,
-      Accept: 'application/json',
-    },
+    headers: headers,
   });
 
   const code = response.getResponseCode();
   const text = response.getContentText('UTF-8');
 
   if (code !== 200) {
-    throw new Error('HTTP ' + code + ' ao consultar ' + numero + ' no Cloud Run.');
+    throw new Error('HTTP ' + code + ' ao consultar ' + numero + ' na ponte externa.');
   }
 
   const data = JSON.parse(text);
@@ -170,7 +184,6 @@ function consultarRegistroCloudRun_(numero, config) {
     marcaModelo: Array.isArray(data.marcaModelo)
       ? data.marcaModelo.map(function (m) { return String(m || '').trim(); }).filter(Boolean)
       : [],
-    checkedAt: data.checkedAt ? String(data.checkedAt) : '',
   };
 }
 
@@ -208,7 +221,7 @@ function atualizarTabela_(sheet, firstData, config) {
   for (let i = 0; i < MONITORED_REGISTROS.length; i++) {
     const numero = MONITORED_REGISTROS[i];
     const prevStatus = existingMap[numero] || '';
-    const item = i === 0 && firstData ? firstData : consultarRegistroCloudRun_(numero, config);
+    const item = i === 0 && firstData ? firstData : consultarPonteExterna_(numero, config);
 
     const isFirstRunForRow = !prevStatus || prevStatus === '—' || prevStatus === '-';
     const changed = !isFirstRunForRow && normalizeKey_(prevStatus) !== normalizeKey_(item.status);
