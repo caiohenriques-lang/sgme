@@ -21,18 +21,20 @@
  * 2. Cria os 7 cabeçalhos (A–G) e inicializa as 6 Portarias oficiais.
  * 3. Consulta a ponte externa configurada em REGISTRO_OBJETO_API_URL.
  *    (O Apps Script NÃO acessa mais registro.inmetro.gov.br diretamente.)
- * 4. Preenche os 6 registros com comparação STATUS ANTERIOR x ATUAL, ALTERADO? e cores.
+ * 4. Na atualização automática, altera SOMENTE:
+ *    B: STATUS, C: CONCESSÃO, E: ÚLTIMA VERIFICAÇÃO, F: STATUS ANTERIOR e G: ALTERADO?.
+ *    A coluna D (MARCA/MODELO) é MANTIDA MANUALMENTE e nunca é sobrescrita pela API.
  * 5. Oculta a aba `REGISTRO_OBJETO`.
  * 6. Instala gatilho semanal (segunda-feira ~08:00, America/Sao_Paulo) SOMENTE após sucesso.
  * 7. Registra no Logger o `gid` exclusivo da aba (NÃO usar 226357776).
  *
- * Formato JSON esperado da ponte externa (GET {API_URL}/registro?numero={PORTARIA}):
+ * Formato JSON mínimo consumido da ponte externa:
  * {
  *   "numeroRegistro": "007549/2013",
  *   "status": "Ativo",
- *   "concessao": "10/09/2013",
- *   "marcaModelo": ["Consilux Speed Control II", "CSC-II", "CSC IV"]
+ *   "concessao": "10/09/2013"
  * }
+ * (O campo `marcaModelo`, se retornado pela API, é ignorado pelo Apps Script.)
  */
 
 const SHEET_NAME = 'REGISTRO_OBJETO';
@@ -56,6 +58,17 @@ const SHEET_HEADERS = [
   'STATUS ANTERIOR',
   'ALTERADO?',
 ];
+
+// Valores manuais de referência usados APENAS na criação inicial de uma aba vazia (getLastRow() === 0).
+// Nunca são usados para sobrescrever células existentes em atualizações automáticas.
+const INITIAL_MANUAL_MARCA_MODELO = {
+  '007549/2013': 'Consilux / CSC-II',
+  '009561/2014': 'Brascontrol / BRI 7000',
+  '006306/2017': 'Consilux / CSC-III',
+  '003527/2014': 'Perkons / SmartPK ProD',
+  '010129/2013': 'Perkons / SmartPK ProI',
+  '009846/2019': 'PUMATRONIX / ITSCAMPRO-NM1 - FIXO',
+};
 
 /**
  * FUNÇÃO PRINCIPAL ÚNICA:
@@ -100,8 +113,7 @@ function configurarRegistroObjeto() {
         firstData.status +
         ' | Concessão=' +
         firstData.concessao +
-        ' | Marca/Modelo=' +
-        firstData.marcaModelo.join('; ')
+        ' | MARCA/MODELO preservada (manual)'
     );
   } catch (err) {
     Logger.log('PARADO: Falha ao consultar ' + testNumero + ' pela ponte externa.');
@@ -177,13 +189,11 @@ function consultarPonteExterna_(numero, config) {
     throw new Error('Resposta JSON incompleta para ' + numero + '.');
   }
 
+  // A coluna D (MARCA/MODELO) é mantida manualmente na planilha e não é consumida da API.
   return {
     numeroRegistro: String(data.numeroRegistro || numero),
     status: String(data.status).trim(),
     concessao: String(data.concessao).trim(),
-    marcaModelo: Array.isArray(data.marcaModelo)
-      ? data.marcaModelo.map(function (m) { return String(m || '').trim(); }).filter(Boolean)
-      : [],
   };
 }
 
@@ -198,10 +208,10 @@ function prepararAbaOculta_(ss) {
 
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setValues([SHEET_HEADERS]).setFontWeight('bold');
-    const neutralRows = MONITORED_REGISTROS.map(function (numero) {
-      return [numero, '—', '—', '—', '', '', 'NÃO'];
+    const initialRows = MONITORED_REGISTROS.map(function (numero) {
+      return [numero, '—', '—', INITIAL_MANUAL_MARCA_MODELO[numero] || '', '', '', 'NÃO'];
     });
-    sheet.getRange(2, 1, neutralRows.length, SHEET_HEADERS.length).setValues(neutralRows);
+    sheet.getRange(2, 1, initialRows.length, SHEET_HEADERS.length).setValues(initialRows);
     sheet.autoResizeColumns(1, SHEET_HEADERS.length);
   }
 
@@ -213,29 +223,34 @@ function prepararAbaOculta_(ss) {
 }
 
 function atualizarTabela_(sheet, firstData, config) {
-  const existingMap = readExistingStatusMap_(sheet);
+  const existingMap = readExistingRowsMap_(sheet);
   const checkedAtStr = Utilities.formatDate(new Date(), TIMEZONE, 'dd/MM/yyyy HH:mm:ss');
-  const rows = [];
-  const statusList = [];
+  const statusUpdates = [];
 
   for (let i = 0; i < MONITORED_REGISTROS.length; i++) {
     const numero = MONITORED_REGISTROS[i];
-    const prevStatus = existingMap[numero] || '';
+    const existing = existingMap[numero];
+    const prevStatus = existing ? existing.status : '';
     const item = i === 0 && firstData ? firstData : consultarPonteExterna_(numero, config);
 
     const isFirstRunForRow = !prevStatus || prevStatus === '—' || prevStatus === '-';
     const changed = !isFirstRunForRow && normalizeKey_(prevStatus) !== normalizeKey_(item.status);
+    const statusAnteriorVal = isFirstRunForRow ? '' : prevStatus;
+    const alteradoVal = isFirstRunForRow ? 'NÃO' : changed ? 'SIM' : 'NÃO';
 
-    rows.push([
-      numero,
-      item.status,
-      item.concessao,
-      item.marcaModelo.join('; '),
-      checkedAtStr,
-      isFirstRunForRow ? '' : prevStatus,
-      isFirstRunForRow ? 'NÃO' : changed ? 'SIM' : 'NÃO',
-    ]);
-    statusList.push(item.status);
+    const targetRow = existing ? existing.row : sheet.getLastRow() + 1;
+
+    if (!existing) {
+      // Caso a linha ainda não exista na aba, grava A e inicializa D uma única vez.
+      sheet.getRange(targetRow, 1).setNumberFormat('@').setValue(numero);
+      sheet.getRange(targetRow, 4).setValue(INITIAL_MANUAL_MARCA_MODELO[numero] || '');
+    }
+
+    // Atualiza SOMENTE B:C (STATUS, CONCESSÃO) e E:G (ÚLTIMA VERIFICAÇÃO, STATUS ANTERIOR, ALTERADO?).
+    // A coluna D (MARCA/MODELO) existente NUNCA é tocada nem sobrescrita.
+    sheet.getRange(targetRow, 2, 1, 2).setValues([[item.status, item.concessao]]);
+    sheet.getRange(targetRow, 5, 1, 3).setValues([[checkedAtStr, statusAnteriorVal, alteradoVal]]);
+    statusUpdates.push({ row: targetRow, status: item.status });
 
     Logger.log(
       'OK ' +
@@ -244,17 +259,13 @@ function atualizarTabela_(sheet, firstData, config) {
         item.status +
         ' | Concessão=' +
         item.concessao +
-        ' | Marca/Modelo=' +
-        item.marcaModelo.join('; ') +
+        ' | MARCA/MODELO preservada (manual)' +
         ' | Alterado=' +
-        (changed ? 'SIM' : 'NÃO')
+        alteradoVal
     );
   }
 
-  sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setValues([SHEET_HEADERS]).setFontWeight('bold');
-  sheet.getRange(2, 1, rows.length, SHEET_HEADERS.length).setValues(rows);
-  applyStatusColors_(sheet, statusList);
-  sheet.autoResizeColumns(1, SHEET_HEADERS.length);
+  applyStatusColors_(sheet, statusUpdates);
 
   if (!sheet.isSheetHidden()) {
     sheet.hideSheet();
@@ -277,7 +288,7 @@ function instalarGatilhoSemanal_() {
     .create();
 }
 
-function readExistingStatusMap_(sheet) {
+function readExistingRowsMap_(sheet) {
   const map = {};
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return map;
@@ -286,15 +297,18 @@ function readExistingStatusMap_(sheet) {
   for (let i = 0; i < values.length; i++) {
     const portaria = String(values[i][0] || '').trim();
     const status = String(values[i][1] || '').trim();
-    if (portaria) map[portaria] = status;
+    if (portaria && !map[portaria]) {
+      map[portaria] = { row: i + 2, status: status };
+    }
   }
   return map;
 }
 
-function applyStatusColors_(sheet, statusList) {
-  for (let i = 0; i < statusList.length; i++) {
-    const cell = sheet.getRange(i + 2, 2);
-    const norm = normalizeKey_(statusList[i]);
+function applyStatusColors_(sheet, statusUpdates) {
+  for (let i = 0; i < statusUpdates.length; i++) {
+    const entry = statusUpdates[i];
+    const cell = sheet.getRange(entry.row, 2);
+    const norm = normalizeKey_(entry.status);
     if (
       norm.indexOf('inativo') !== -1 ||
       norm.indexOf('excluido') !== -1 ||

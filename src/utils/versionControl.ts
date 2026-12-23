@@ -6,15 +6,34 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.122';
+export const APP_VERSION = 'v3.7.124';
 export const BUILD_DATE = '23/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.124',
+    date: '23/12/2026',
+    tag: 'Layout Simplificado e Centralizado no Registro de Objeto',
+    isLatest: true,
+    changes: [
+      'Remoção de Cards Superiores (src/components/RegistroObjetoView.tsx): Removidos os 4 cards de resumo (Monitorados, Ativos, Inativos / Excluídos e Pendentes / Outros), mantendo apenas o título "Registro de Objeto — Inmetro" e a tabela.',
+      'Centralização da Tabela (src/components/RegistroObjetoView.tsx): Cabeçalhos e conteúdos das 4 colunas (PORTARIA, STATUS, CONCESSÃO e MARCA/MODELO) centralizados horizontalmente, preservando links oficiais do INMETRO, ícone externo, badge de status e responsividade mobile.',
+      'Preservação Integral: API, Apps Script, CSV publicado, regras de atualização e demais módulos mantidos sem alterações.'
+    ]
+  },
+  {
+    version: 'v3.7.123',
+    date: '23/12/2026',
+    tag: 'MARCA/MODELO Manual no Registro de Objeto',
+    changes: [
+      'Preservação Manual da Coluna D (scripts/apps-script-registro-objeto.gs): A atualização automática deixou de consumir e sobrescrever marcaModelo da API. Nas linhas existentes, atualizarTabela_() atualiza exclusivamente B:C (STATUS, CONCESSÃO) e E:G (ÚLTIMA VERIFICAÇÃO, STATUS ANTERIOR, ALTERADO?), mantendo A (PORTARIA) e D (MARCA/MODELO) intactas. Os 6 valores manuais corretos constam como referência apenas para inicialização de aba vazia.',
+      'Preservação Integral do Portal e da API: api/registro-objeto.ts, leitura CSV do Portal (src/services/registroObjetoService.ts) e demais módulos mantidos sem alterações.'
+    ]
+  },
+  {
     version: 'v3.7.122',
     date: '23/12/2026',
     tag: 'Extração de Marca/Modelo no Histórico do INMETRO',
-    isLatest: true,
     changes: [
       'Parser de Marca/Modelo (api/registro-objeto.ts): Passou a varrer o HTML completo da página (incluindo tabelas inferiores, histórico e coluna Descrição), extraindo pares explícitos Marca/Modelo em variações de separadores (|, ;, espaço, quebra de linha e tags HTML), removendo duplicatas e ignorando ruídos (sensores, número de série, tipo de equipamento e portaria).',
       'Prioridade de Fallback sem Hardcode: (1) pares Marca/Modelo nas descrições/histórico; (2) campos estruturados do bloco superior; (3) Nome de Família; (4) vazio quando inexistente. Resposta padronizada com marcaModelo em array de strings ("Marca / Modelo"), compatível com o contrato do Apps Script atual.'

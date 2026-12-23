@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, Clock, ExternalLink, FileCheck2, Loader2 } from 'lucide-react';
 import {
-  MONITORED_REGISTROS,
   RegistroObjetoData,
   createEmptyRegistroData,
   getRegistroStatusTone,
@@ -65,43 +64,6 @@ export const RegistroObjetoView: React.FC = () => {
     };
   }, []);
 
-  const summary = useMemo<{
-    total: number;
-    ativos: number | null;
-    alerta: number | null;
-    pendentes: number | null;
-  }>(() => {
-    if (loading || !data.hasData) {
-      return {
-        total: MONITORED_REGISTROS.length,
-        ativos: null,
-        alerta: null,
-        pendentes: null,
-      };
-    }
-
-    let ativos = 0;
-    let alerta = 0;
-    let pendentes = 0;
-
-    for (const r of data.records) {
-      if (isUnavailableStatus(r.status)) {
-        continue;
-      }
-      const tone = getRegistroStatusTone(r.status);
-      if (tone === 'green') ativos += 1;
-      else if (tone === 'red') alerta += 1;
-      else pendentes += 1;
-    }
-
-    return {
-      total: MONITORED_REGISTROS.length,
-      ativos,
-      alerta,
-      pendentes,
-    };
-  }, [data.hasData, data.records, loading]);
-
   const renderStatusCell = (statusRaw: string) => {
     if (isUnavailableStatus(statusRaw)) {
       return <span className="text-slate-400 font-medium">—</span>;
@@ -118,12 +80,12 @@ export const RegistroObjetoView: React.FC = () => {
     );
   };
 
-  const renderMarcaModelo = (items: string[]) => {
+  const renderMarcaModelo = (items: string[], centered = false) => {
     if (!items || items.length === 0) {
       return <span className="text-slate-400 font-medium">—</span>;
     }
     return (
-      <div className="flex flex-wrap gap-1.5">
+      <div className={`flex flex-wrap gap-1.5 ${centered ? 'justify-center' : ''}`}>
         {items.map((item) => (
           <span
             key={item}
@@ -150,34 +112,6 @@ export const RegistroObjetoView: React.FC = () => {
             </h2>
           </div>
         </div>
-
-        {/* Cards de Resumo */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
-          <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
-            <div className="text-[11px] font-semibold text-slate-500">Monitorados</div>
-            <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
-              {summary.total}
-            </div>
-          </div>
-          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-3.5 py-2.5">
-            <div className="text-[11px] font-semibold text-emerald-700">Ativos</div>
-            <div className="text-xl font-extrabold text-emerald-800 tabular-nums mt-0.5">
-              {summary.ativos ?? '—'}
-            </div>
-          </div>
-          <div className="rounded-xl bg-rose-50/70 border border-rose-200 px-3.5 py-2.5">
-            <div className="text-[11px] font-semibold text-rose-700">Inativos / Excluídos</div>
-            <div className="text-xl font-extrabold text-rose-800 tabular-nums mt-0.5">
-              {summary.alerta ?? '—'}
-            </div>
-          </div>
-          <div className="rounded-xl bg-amber-50/70 border border-amber-200 px-3.5 py-2.5">
-            <div className="text-[11px] font-semibold text-amber-800">Pendentes / Outros</div>
-            <div className="text-xl font-extrabold text-amber-900 tabular-nums mt-0.5">
-              {summary.pendentes ?? '—'}
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Erro de leitura da fonte publicada */}
@@ -199,13 +133,13 @@ export const RegistroObjetoView: React.FC = () => {
       {/* Tabela Principal (Desktop) */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-center border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                <th className="py-3 px-4 whitespace-nowrap">PORTARIA</th>
-                <th className="py-3 px-4 whitespace-nowrap">STATUS</th>
-                <th className="py-3 px-4 whitespace-nowrap">CONCESSÃO</th>
-                <th className="py-3 px-4">MARCA/MODELO</th>
+                <th className="py-3 px-4 text-center whitespace-nowrap">PORTARIA</th>
+                <th className="py-3 px-4 text-center whitespace-nowrap">STATUS</th>
+                <th className="py-3 px-4 text-center whitespace-nowrap">CONCESSÃO</th>
+                <th className="py-3 px-4 text-center">MARCA/MODELO</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -219,25 +153,27 @@ export const RegistroObjetoView: React.FC = () => {
               ) : (
                 data.records.map((record) => (
                   <tr key={record.numeroRegistro} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-bold whitespace-nowrap">
+                    <td className="py-3 px-4 text-center font-bold whitespace-nowrap">
                       <a
                         href={record.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-blue-700 hover:text-blue-900 hover:underline"
+                        className="inline-flex items-center justify-center gap-1.5 text-blue-700 hover:text-blue-900 hover:underline"
                         title={`Abrir registro ${record.numeroRegistro} no portal oficial do Inmetro`}
                       >
                         <span className="tabular-nums">{record.numeroRegistro}</span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                       </a>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
                       {renderStatusCell(record.status)}
                     </td>
-                    <td className="py-3 px-4 text-slate-700 whitespace-nowrap tabular-nums">
+                    <td className="py-3 px-4 text-center text-slate-700 whitespace-nowrap tabular-nums">
                       {record.concessao || '—'}
                     </td>
-                    <td className="py-3 px-4">{renderMarcaModelo(record.marcaModelo)}</td>
+                    <td className="py-3 px-4 text-center">
+                      {renderMarcaModelo(record.marcaModelo, true)}
+                    </td>
                   </tr>
                 ))
               )}
