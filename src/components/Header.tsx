@@ -20,7 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   setActiveTab,
   isInterrupcoesAuthorized = false,
 }) => {
-  const showRegistroObjetoTab = false;
+  const showRegistroObjetoTab = true;
   const showOutrosTab = false;
   const gridColsClass =
     showRegistroObjetoTab && showOutrosTab
@@ -193,7 +193,7 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </button>
 
-            {/* 7. Registro de Objeto (Inmetro) - Azul (Oculta temporariamente) */}
+            {/* 7. Registro de Objeto (Inmetro) - Azul */}
             {showRegistroObjetoTab && (
               <button
                 onClick={() => setActiveTab('registro_objeto')}

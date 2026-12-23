@@ -1,37 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock, ExternalLink, FileCheck2, Loader2 } from 'lucide-react';
+import { AlertCircle, Clock, ExternalLink, FileCheck2, Loader2 } from 'lucide-react';
 import {
   MONITORED_REGISTROS,
-  REGISTRO_TIMEZONE,
   RegistroObjetoData,
   createEmptyRegistroData,
   getRegistroStatusTone,
   isUnavailableStatus,
 } from '../shared/registroObjetoConfig';
 import { fetchRegistroObjetoData } from '../services/registroObjetoService';
-
-function formatCheckedAt(raw?: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  // Já formatado pelo Apps Script como DD/MM/AAAA HH:mm:ss
-  if (/^\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
-    return trimmed;
-  }
-
-  const dt = new Date(trimmed);
-  if (Number.isNaN(dt.getTime())) return trimmed;
-  return dt.toLocaleString('pt-BR', {
-    timeZone: REGISTRO_TIMEZONE,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
 
 function getStatusBadgeClasses(status: string): string {
   const tone = getRegistroStatusTone(status);
@@ -71,7 +47,10 @@ export const RegistroObjetoView: React.FC = () => {
         }
       } catch {
         if (active) {
-          setData(createEmptyRegistroData());
+          setData({
+            ...createEmptyRegistroData(),
+            error: 'Falha de conexão ao carregar os dados publicados do Registro de Objeto.',
+          });
         }
       } finally {
         if (active) {
@@ -107,13 +86,12 @@ export const RegistroObjetoView: React.FC = () => {
 
     for (const r of data.records) {
       if (isUnavailableStatus(r.status)) {
-        pendentes += 1;
-      } else {
-        const tone = getRegistroStatusTone(r.status);
-        if (tone === 'green') ativos += 1;
-        else if (tone === 'red') alerta += 1;
-        else pendentes += 1;
+        continue;
       }
+      const tone = getRegistroStatusTone(r.status);
+      if (tone === 'green') ativos += 1;
+      else if (tone === 'red') alerta += 1;
+      else pendentes += 1;
     }
 
     return {
@@ -123,8 +101,6 @@ export const RegistroObjetoView: React.FC = () => {
       pendentes,
     };
   }, [data.hasData, data.records, loading]);
-
-  const formattedCheckedAt = data.hasData ? formatCheckedAt(data.checkedAt) : null;
 
   const renderStatusCell = (statusRaw: string) => {
     if (isUnavailableStatus(statusRaw)) {
@@ -172,15 +148,6 @@ export const RegistroObjetoView: React.FC = () => {
             <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
               Registro de Objeto — Inmetro
             </h2>
-            {formattedCheckedAt && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  Última verificação:{' '}
-                  <strong className="text-slate-700 tabular-nums">{formattedCheckedAt}</strong>
-                </span>
-              </div>
-            )}
           </div>
         </div>
 
@@ -213,8 +180,16 @@ export const RegistroObjetoView: React.FC = () => {
         </div>
       </div>
 
+      {/* Erro de leitura da fonte publicada */}
+      {!loading && data.error && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 flex items-center gap-2 text-xs text-rose-800">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span className="font-medium">{data.error}</span>
+        </div>
+      )}
+
       {/* Estado inicial antes da primeira coleta automática */}
-      {!loading && !data.hasData && (
+      {!loading && !data.error && !data.hasData && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-2 text-xs text-slate-700">
           <Clock className="w-4 h-4 text-slate-500 shrink-0" />
           <span className="font-medium">Aguardando primeira coleta automática.</span>

@@ -193,6 +193,233 @@ function extractConcessao(html: string): string | null {
   return null;
 }
 
+function normalizeLookupKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function htmlToSearchableText(html: string): string {
+  const withoutNoise = html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, '\n')
+    .replace(/<style[\s\S]*?<\/style>/gi, '\n')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, '\n')
+    .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/td|\/th)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+
+  return decodeHtmlEntities(withoutNoise).replace(/\u00a0/g, ' ');
+}
+
+function cleanMarcaModeloToken(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+
+  let value = raw
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s:;.,|/\-\u2013\u2014"'“”‘’]+/, '')
+    .replace(/[\s:;.,|/\-\u2013\u2014"'“”‘’]+$/, '')
+    .trim();
+
+  // Remove unmatched trailing ')' or leading '('
+  while (value.endsWith(')') && (value.match(/\(/g) || []).length < (value.match(/\)/g) || []).length) {
+    value = value.slice(0, -1).trim();
+  }
+  while (value.startsWith('(') && (value.match(/\)/g) || []).length < (value.match(/\(/g) || []).length) {
+    value = value.slice(1).trim();
+  }
+
+  if (!value || value.length < 2 || value.length > 80) return null;
+
+  const key = normalizeLookupKey(value);
+  if (
+    !key ||
+    key === '-' ||
+    key === 'n/a' ||
+    key === 'na' ||
+    key === 'ni' ||
+    key === 'nao informado' ||
+    key === 'sem informacao' ||
+    key === 'nao aplicavel' ||
+    key === 'marca' ||
+    key === 'modelo'
+  ) {
+    return null;
+  }
+
+  // Rejeita campos genéricos / não relacionados
+  if (
+    /^(?:sensor(?:es)?|intrusiv[oa]s?|n[aã]o\s+intrusiv[oa]s?|n(?:[uú]mero|\.?|º|°)?\s*(?:de\s+)?s[eé]rie|portaria|equipamento|sanmft|descri[cç][aã]o|tipo\b|do\s+tipo\b|faixas?\b|observa[cç]|status\b|situa[cç][aã]o\b|concess[aã]o\b|empresa\b|cnpj\b|fabricante\b|validade\b|vig[eê]ncia\b)/i.test(
+      value
+    )
+  ) {
+    return null;
+  }
+
+  // Rejeita datas ou números de portaria isolados
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value) || /^\d{5,7}\/\d{4}$/.test(value)) {
+    return null;
+  }
+
+  // Rejeita vazamento de outro rótulo dentro do valor
+  if (/\b(?:marca|modelo)\s*:/i.test(value)) {
+    return null;
+  }
+
+  return value;
+}
+
+function cutBeforeTrailingMetadata(raw: string): string {
+  const stopRegex =
+    /(?:[;|\r\n]+|\s+(?:sensor(?:es)?|n(?:[uú]mero|\.?|º|°)?\s*(?:de\s+)?s[eé]rie|portaria|observa[cç][oõ]es?|vig[eê]ncia|validade|descri[cç][aã]o|altera[cç][aã]o|faixas?|capacidade|classe|processo|protocolo|requerente|empresa|cnpj|status|situa[cç][aã]o|concess[aã]o|data)\s*[:\-])/i;
+  const match = stopRegex.exec(raw);
+  return match ? raw.slice(0, match.index) : raw;
+}
+
+function pushUnique(target: string[], seen: Set<string>, candidate: string | null): void {
+  if (!candidate) return;
+  const key = normalizeLookupKey(candidate);
+  if (!key || seen.has(key)) return;
+  seen.add(key);
+  target.push(candidate);
+}
+
+function extractPairsFromFullHtml(html: string): string[] {
+  const text = htmlToSearchableText(html);
+  const results: string[] = [];
+  const seen = new Set<string>();
+
+  // Padrões no HTML completo (inclui histórico / coluna Descrição):
+  // - Marca: <valor> | Modelo: <valor>
+  // - Marca: <valor>; Modelo: <valor>
+  // - Marca: <valor> Modelo: <valor>
+  // - Marca: <valor> - Modelo: <valor>
+  // - Marca: <valor><br>Modelo: <valor>
+  const pairRegex =
+    /\bmarca\s*:\s*([^;|:\r\n]{1,90}?)(?:[ \t]*[|;,\-\/\u2013\u2014][ \t]*|[ \t]*\r?\n[ \t]*|[ \t]+)modelo\s*:\s*([^;|\r\n]{1,120})/gi;
+
+  let match: RegExpExecArray | null;
+  while ((match = pairRegex.exec(text)) !== null) {
+    const marca = cleanMarcaModeloToken(match[1]);
+    const modeloRaw = cutBeforeTrailingMetadata(match[2]);
+    const modelo = cleanMarcaModeloToken(modeloRaw);
+    if (marca && modelo) {
+      pushUnique(results, seen, `${marca} / ${modelo}`);
+    }
+  }
+
+  return results;
+}
+
+function extractStructuredTopFields(html: string): string[] {
+  const section = sliceDetalhesSection(html);
+  const results: string[] = [];
+  const seen = new Set<string>();
+
+  // 2a. IDs explícitos de Marca e Modelo no bloco superior
+  const idMarca = cleanMarcaModeloToken(extractById(section, 'lblMarca'));
+  const idModelo = cleanMarcaModeloToken(extractById(section, 'lblModelo'));
+  if (idMarca && idModelo) {
+    pushUnique(results, seen, `${idMarca} / ${idModelo}`);
+    return results;
+  }
+
+  // 2b. Pares de linha <th>Marca</th><td>...</td> e <th>Modelo</th><td>...</td> no bloco superior
+  const rowMarcaMatch =
+    /<t[hd][^>]*>[^<]*\bmarca\b\s*:?\s*<\/t[hd]>\s*<td[^>]*>([\s\S]*?)<\/td>/i.exec(section);
+  const rowModeloMatch =
+    /<t[hd][^>]*>[^<]*\bmodelo\b\s*:?\s*<\/t[hd]>\s*<td[^>]*>([\s\S]*?)<\/td>/i.exec(section);
+  if (rowMarcaMatch && rowModeloMatch) {
+    const rowMarca = cleanMarcaModeloToken(cleanText(rowMarcaMatch[1]));
+    const rowModelo = cleanMarcaModeloToken(cleanText(rowModeloMatch[1]));
+    if (rowMarca && rowModelo) {
+      pushUnique(results, seen, `${rowMarca} / ${rowModelo}`);
+      return results;
+    }
+  }
+
+  // 2c. Campo combinado "Marca/Modelo:" no bloco superior
+  const combinedRowMatch =
+    /<t[hd][^>]*>[^<]*\bmarca\s*\/\s*modelo\b\s*:?\s*<\/t[hd]>\s*<td[^>]*>([\s\S]*?)<\/td>/i.exec(
+      section
+    );
+  if (combinedRowMatch) {
+    const combinedRaw = cutBeforeTrailingMetadata(cleanText(combinedRowMatch[1]));
+    const combined = cleanMarcaModeloToken(combinedRaw);
+    if (combined) {
+      pushUnique(results, seen, combined);
+    }
+  }
+
+  return results;
+}
+
+function extractNomeFamiliaFallback(html: string): string[] {
+  const section = sliceDetalhesSection(html);
+  const results: string[] = [];
+  const seen = new Set<string>();
+
+  const byId = cleanMarcaModeloToken(extractById(section, 'lbl(?:Nome)?Familia'));
+  if (byId) {
+    pushUnique(results, seen, byId);
+    return results;
+  }
+
+  const rowRegex =
+    /<t[hd][^>]*>[^<]*\b(?:nome\s+(?:de|da)\s+)?fam[ií]lia\b\s*:?\s*<\/t[hd]>\s*<td[^>]*>([\s\S]*?)<\/td>/i;
+  const rowMatch = rowRegex.exec(section) || rowRegex.exec(html);
+  if (rowMatch) {
+    const candidate = cleanMarcaModeloToken(cutBeforeTrailingMetadata(cleanText(rowMatch[1])));
+    if (candidate) {
+      pushUnique(results, seen, candidate);
+      return results;
+    }
+  }
+
+  const lines = htmlToLines(section);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const inlineMatch = /^(?:nome\s+(?:de|da)\s+)?fam[ií]lia\s*:\s*(.+)$/i.exec(line);
+    if (inlineMatch) {
+      const candidate = cleanMarcaModeloToken(cutBeforeTrailingMetadata(inlineMatch[1]));
+      if (candidate) {
+        pushUnique(results, seen, candidate);
+        break;
+      }
+    }
+    if (/^(?:nome\s+(?:de|da)\s+)?fam[ií]lia\s*:?$/i.test(line) && i + 1 < lines.length) {
+      const candidate = cleanMarcaModeloToken(cutBeforeTrailingMetadata(lines[i + 1]));
+      if (candidate) {
+        pushUnique(results, seen, candidate);
+        break;
+      }
+    }
+  }
+
+  return results;
+}
+
+function extractMarcaModelo(html: string): string[] {
+  // Prioridade 1: Marca/Modelo explícitos nas descrições/histórico (HTML completo)
+  const fromFullHtml = extractPairsFromFullHtml(html);
+  if (fromFullHtml.length > 0) return fromFullHtml;
+
+  // Prioridade 2: Campos estruturados do bloco superior
+  const fromTopFields = extractStructuredTopFields(html);
+  if (fromTopFields.length > 0) return fromTopFields;
+
+  // Prioridade 3: Nome de Família como fallback útil
+  const fromFamilia = extractNomeFamiliaFallback(html);
+  if (fromFamilia.length > 0) return fromFamilia;
+
+  // Prioridade 4: Nenhum dado válido encontrado
+  return [];
+}
+
 function decodeBody(buffer: ArrayBuffer, contentType: string | null): string {
   const bytes = new Uint8Array(buffer);
   const headerCharsetMatch = contentType?.match(/charset=([\w-]+)/i);
@@ -358,6 +585,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       htmlLength: 0,
       status: null,
       concessao: null,
+      marcaModelo: [],
       errorCode: 'METHOD_NOT_ALLOWED',
       region,
     });
@@ -372,6 +600,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       htmlLength: 0,
       status: null,
       concessao: null,
+      marcaModelo: [],
       errorCode: 'INVALID_NUMERO',
       region,
     });
@@ -386,6 +615,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       htmlLength: result.htmlLength,
       status: null,
       concessao: null,
+      marcaModelo: [],
       errorCode: result.errorCode,
       region,
     });
@@ -398,6 +628,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     htmlLength: result.html.length,
     status: extractStatus(result.html),
     concessao: extractConcessao(result.html),
+    marcaModelo: extractMarcaModelo(result.html),
     region,
   });
 }

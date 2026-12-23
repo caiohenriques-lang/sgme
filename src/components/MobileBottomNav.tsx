@@ -15,7 +15,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   setActiveTab,
   isInterrupcoesAuthorized = false,
 }) => {
-  const showRegistroObjetoTab = false;
+  const showRegistroObjetoTab = true;
   const showOutrosTab = false;
 
   return (
@@ -119,7 +119,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         </div>
       </button>
 
-      {/* Tab: Registro de Objeto (Oculta temporariamente) */}
+      {/* Tab: Registro de Objeto */}
       {showRegistroObjetoTab && (
         <button
           onClick={() => setActiveTab('registro_objeto')}

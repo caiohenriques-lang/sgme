@@ -9,15 +9,13 @@ import {
 } from '../shared/registroObjetoConfig';
 
 /**
- * URL pública SOMENTE da aba oculta `REGISTRO_OBJETO` (na planilha existente
+ * URL pública SOMENTE da aba oculta `REGISTRO_OBJETO` (gid=611440111, na planilha
  * 1C3FrkRmuJHdnf9WAejP2U_cHC-tWEKJn-jPjYwdTfGc) publicada como CSV.
  *
  * ATENÇÃO: NÃO usar o gid=226357776 (ele pertence à aba principal da planilha).
- * Após executar `atualizarRegistroObjeto()` / `obterInfoAbaRegistroObjeto()` no Apps Script
- * e publicar a aba `REGISTRO_OBJETO` como CSV (Arquivo -> Compartilhar -> Publicar na web),
- * cole aqui a URL CSV contendo o novo `gid` exclusivo de `REGISTRO_OBJETO`.
  */
-export const REGISTRO_OBJETO_CSV_URL = '';
+export const REGISTRO_OBJETO_CSV_URL =
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vTMqNFwW7A6_F2X16VVXddLQgovMI5sEAbUq1cgT0vF3CDGL1dGjYn5nciuxPpZCiF-_hyXHi8k-Bgt/pub?gid=611440111&single=true&output=csv';
 
 function normalizeHeaderKey(raw?: string): string {
   return String(raw || '')
@@ -79,22 +77,19 @@ export function parseRegistroObjetoCsv(csvText: string): RegistroObjetoData {
   }
 
   const byPortaria = new Map<string, RegistroObjetoRecord>();
-  let latestCheckedAt: string | null = null;
 
   for (const row of parsed.data) {
     const portaria = getColumnValue(row, ['portaria', 'numero', 'numeroregistro', 'numero registro']);
     if (!isMonitoredRegistro(portaria)) continue;
+    if (byPortaria.has(portaria)) continue;
 
+    // Lê apenas as 4 colunas exibidas na interface.
+    // ÚLTIMA VERIFICAÇÃO, STATUS ANTERIOR e ALTERADO? são ignoradas na UI (controle interno).
     const status = normalizeDisplayValue(getColumnValue(row, ['status', 'situacao']));
     const concessao = normalizeDisplayValue(getColumnValue(row, ['concessao', 'data de concessao']));
     const marcaModelo = parseMarcaModeloList(
       getColumnValue(row, ['marca/modelo', 'marca / modelo', 'modelo'])
     );
-    const checkedAtRaw = getColumnValue(row, ['ultima verificacao', 'data verificacao', 'atualizado em']);
-
-    if (checkedAtRaw && (!latestCheckedAt || checkedAtRaw > latestCheckedAt)) {
-      latestCheckedAt = checkedAtRaw;
-    }
 
     byPortaria.set(portaria, {
       numeroRegistro: portaria,
@@ -126,9 +121,10 @@ export function parseRegistroObjetoCsv(csvText: string): RegistroObjetoData {
   });
 
   return {
-    checkedAt: latestCheckedAt,
+    checkedAt: null,
     hasData: true,
     records: ordered,
+    error: null,
   };
 }
 
@@ -148,16 +144,25 @@ export async function fetchRegistroObjetoData(): Promise<RegistroObjetoData> {
     const response = await fetch(url, { cache: 'no-store' });
 
     if (!response.ok) {
-      return createEmptyRegistroData();
+      return {
+        ...createEmptyRegistroData(),
+        error: `Não foi possível carregar os dados publicados do Registro de Objeto (HTTP ${response.status}).`,
+      };
     }
 
     const csvText = await response.text();
     if (!csvText || /<!doctype html/i.test(csvText.slice(0, 120))) {
-      return createEmptyRegistroData();
+      return {
+        ...createEmptyRegistroData(),
+        error: 'A fonte publicada do Registro de Objeto não retornou um CSV válido.',
+      };
     }
 
     return parseRegistroObjetoCsv(csvText);
   } catch {
-    return createEmptyRegistroData();
+    return {
+      ...createEmptyRegistroData(),
+      error: 'Falha de conexão ao carregar os dados publicados do Registro de Objeto.',
+    };
   }
 }

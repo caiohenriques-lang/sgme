@@ -36,6 +36,7 @@ export interface RegistroObjetoData {
   checkedAt: string | null;
   hasData: boolean;
   records: RegistroObjetoRecord[];
+  error?: string | null;
 }
 
 export function normalizeRegistroStatus(statusRaw?: string): string {

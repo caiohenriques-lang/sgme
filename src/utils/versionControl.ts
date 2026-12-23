@@ -6,15 +6,42 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.119';
-export const BUILD_DATE = '22/12/2026';
+export const APP_VERSION = 'v3.7.122';
+export const BUILD_DATE = '23/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
+  {
+    version: 'v3.7.122',
+    date: '23/12/2026',
+    tag: 'Extração de Marca/Modelo no Histórico do INMETRO',
+    isLatest: true,
+    changes: [
+      'Parser de Marca/Modelo (api/registro-objeto.ts): Passou a varrer o HTML completo da página (incluindo tabelas inferiores, histórico e coluna Descrição), extraindo pares explícitos Marca/Modelo em variações de separadores (|, ;, espaço, quebra de linha e tags HTML), removendo duplicatas e ignorando ruídos (sensores, número de série, tipo de equipamento e portaria).',
+      'Prioridade de Fallback sem Hardcode: (1) pares Marca/Modelo nas descrições/histórico; (2) campos estruturados do bloco superior; (3) Nome de Família; (4) vazio quando inexistente. Resposta padronizada com marcaModelo em array de strings ("Marca / Modelo"), compatível com o contrato do Apps Script atual.'
+    ]
+  },
+  {
+    version: 'v3.7.121',
+    date: '23/12/2026',
+    tag: 'Registro de Objeto com Dados Reais do INMETRO',
+    changes: [
+      'Fonte Real CSV Publicada (src/services/registroObjetoService.ts): Configurada REGISTRO_OBJETO_CSV_URL com a aba oculta REGISTRO_OBJETO (gid=611440111), mantendo cache: "no-store" e cache-buster (_cb), preservação de zeros à esquerda, deduplicação por Portaria e leitura exclusiva de PORTARIA, STATUS, CONCESSÃO e MARCA/MODELO (ignorando ÚLTIMA VERIFICAÇÃO, STATUS ANTERIOR e ALTERADO? na interface).',
+      'KPIs e Tratamento de Erros (src/components/RegistroObjetoView.tsx, src/shared/registroObjetoConfig.ts): Adicionada exibição explícita de erro quando a leitura do CSV falha (sem mascarar falhas como primeira coleta nem manter dados antigos como atuais) e ajustado o cálculo de KPIs para não contabilizar linhas inválidas em Pendentes / Outros.',
+      'Preservação Integral: Botão Registro de Objeto mantido visível no desktop (10 colunas) e mobile, endpoint api/registro-objeto.ts em gru1 e scripts/apps-script-registro-objeto.gs mantidos intactos.'
+    ]
+  },
+  {
+    version: 'v3.7.120',
+    date: '23/12/2026',
+    tag: 'Reativação do Botão Registro de Objeto',
+    changes: [
+      'Navegação Desktop e Mobile (src/components/Header.tsx, src/components/MobileBottomNav.tsx): Botão "Registro de Objeto" reexibido (showRegistroObjetoTab = true), retornando automaticamente a grade desktop para 10 colunas.'
+    ]
+  },
   {
     version: 'v3.7.119',
     date: '22/12/2026',
     tag: 'Ocultação Temporária do Botão Registro de Objeto',
-    isLatest: true,
     changes: [
       'Navegação Desktop e Mobile (src/components/Header.tsx, src/components/MobileBottomNav.tsx): Botão "Registro de Objeto" ocultado temporariamente via flag showRegistroObjetoTab = false (seguindo o padrão de showOutrosTab), com ajuste estático da grade desktop para 9 colunas.',
       'Preservação de Código e Diagnóstico: Módulo RegistroObjetoView, endpoint api/registro-objeto.ts e configuração vercel.json (gru1) mantidos intactos para reativação após o próximo commit e validação em produção.'
