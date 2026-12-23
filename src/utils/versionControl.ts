@@ -6,15 +6,32 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.124';
+export const APP_VERSION = 'v3.7.126';
 export const BUILD_DATE = '23/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.126',
+    date: '23/12/2026',
+    tag: 'Chips Compactos de Municípios no Quadro de Táxis',
+    isLatest: true,
+    changes: [
+      'Compactação Visual em Legislação (src/components/LegislacaoView.tsx): Substituídos os cards grandes dos municípios por chips compactos em fluxo responsivo (flex-wrap), mantendo Belo Horizonte discretamente destacado com badge "Sistema Municipal", removendo a repetição "Município conveniado" em cada chip e reduzindo o espaçamento vertical da seção, sem alterar conteúdos, links ou listas de vias.'
+    ]
+  },
+  {
+    version: 'v3.7.125',
+    date: '23/12/2026',
+    tag: 'Táxis Autorizados nas Pistas e Faixas Exclusivas',
+    changes: [
+      'Novo Quadro na Área Legislação (src/components/LegislacaoView.tsx): Adicionado ao final da página o bloco institucional "Táxis autorizados nas pistas e faixas exclusivas" referente à Portaria Conjunta SUMOB/BHTRANS nº 004/2026, com link externo oficial para o DOM/PBH (ato/484129).',
+      'Municípios e Corredores Autorizados: Exibidos Belo Horizonte (distinguido com badge "Sistema Municipal"), os 8 municípios conveniados (Betim, Contagem, Confins, Esmeraldas, Ibirité, Lagoa Santa, Ribeirão das Neves e Sabará) e as listas responsivas de pistas exclusivas do MOVE e faixas exclusivas de ônibus, sem alterar os cards existentes nem outros módulos.'
+    ]
+  },
+  {
     version: 'v3.7.124',
     date: '23/12/2026',
     tag: 'Layout Simplificado e Centralizado no Registro de Objeto',
-    isLatest: true,
     changes: [
       'Remoção de Cards Superiores (src/components/RegistroObjetoView.tsx): Removidos os 4 cards de resumo (Monitorados, Ativos, Inativos / Excluídos e Pendentes / Outros), mantendo apenas o título "Registro de Objeto — Inmetro" e a tabela.',
       'Centralização da Tabela (src/components/RegistroObjetoView.tsx): Cabeçalhos e conteúdos das 4 colunas (PORTARIA, STATUS, CONCESSÃO e MARCA/MODELO) centralizados horizontalmente, preservando links oficiais do INMETRO, ícone externo, badge de status e responsividade mobile.',

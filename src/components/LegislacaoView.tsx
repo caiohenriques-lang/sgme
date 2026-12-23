@@ -10,7 +10,10 @@ import {
   Tag,
   ArrowUpRight,
   Sparkles,
-  Info
+  Info,
+  CarTaxiFront,
+  Bus,
+  MapPin
 } from 'lucide-react';
 
 interface LegislationItem {
@@ -210,6 +213,39 @@ const LEGISLATION_DATA: LegislationItem[] = [
     summary: 'Consolida regras operacionais e procedimentos de autorização especial de trânsito (AET) para veículos pesados no município de Belo Horizonte.',
     url: 'https://dom-web.pbh.gov.br/visualizacao/ato/375340',
   },
+];
+
+const TAXI_PORTARIA_URL = 'https://dom-web.pbh.gov.br/visualizacao/ato/484129';
+
+const MUNICIPIOS_CONVENIADOS_TAXI: string[] = [
+  'Betim',
+  'Contagem',
+  'Confins',
+  'Esmeraldas',
+  'Ibirité',
+  'Lagoa Santa',
+  'Ribeirão das Neves',
+  'Sabará',
+];
+
+const PISTAS_EXCLUSIVAS_MOVE: string[] = [
+  'Avenida Presidente Antônio Carlos;',
+  'Avenida Dom Pedro I;',
+  'Avenida Cristiano Machado, no trecho compreendido entre a Rua Jacuí (Bairro da Graça) e o Viaduto Hélio Pellegrino (Bairro São Paulo);',
+  'Túnel da Lagoinha, entre o Túnel da Lagoinha, inclusive, e a Avenida do Contorno.',
+];
+
+const FAIXAS_EXCLUSIVAS_ONIBUS: string[] = [
+  'Avenida Pedro II;',
+  'Avenida Presidente Carlos Luz;',
+  'Avenida Antônio Abrahão Caram;',
+  'Avenida Coronel Oscar Paschoal;',
+  'Avenida Augusto de Lima;',
+  'Avenida Vilarinho;',
+  'Avenida Nossa Senhora do Carmo;',
+  'Avenida Cristiano Machado, entre o Anel Rodoviário e a Avenida Vilarinho;',
+  'Avenida dos Andradas;',
+  'Avenida Waldyr Soeiro Emrich.',
 ];
 
 export const LegislacaoView: React.FC = () => {
@@ -517,6 +553,107 @@ export const LegislacaoView: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {/* Novo Quadro Institucional: Táxis autorizados nas pistas e faixas exclusivas */}
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        {/* Cabeçalho do Quadro */}
+        <div className="px-4 py-4 sm:px-6 sm:py-5 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-700 shrink-0">
+              <CarTaxiFront className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-snug">
+                Táxis autorizados nas pistas e faixas exclusivas
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 font-medium mt-0.5">
+                Portaria Conjunta SUMOB/BHTRANS nº 004/2026
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={TAXI_PORTARIA_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-blue-800 hover:text-blue-950 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl border border-blue-200 transition-colors shadow-2xs shrink-0 self-start sm:self-center"
+            title="Abrir Portaria Conjunta SUMOB/BHTRANS nº 004/2026 no Diário Oficial do Município"
+          >
+            <span>Acessar portaria oficial</span>
+            <ExternalLink className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+          </a>
+        </div>
+
+        {/* Corpo do Quadro */}
+        <div className="p-4 sm:p-5 space-y-4">
+          {/* Subseção 1: Municípios autorizados */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-1.5">
+              <MapPin className="w-4 h-4 text-blue-700 shrink-0" />
+              <h4 className="text-sm font-bold text-slate-800">
+                Municípios com táxis autorizados por convênio
+              </h4>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-bold text-slate-900">
+                <span>Belo Horizonte</span>
+                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                  Sistema Municipal
+                </span>
+              </span>
+
+              {MUNICIPIOS_CONVENIADOS_TAXI.map((municipio) => (
+                <span
+                  key={municipio}
+                  className="inline-flex items-center rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700"
+                >
+                  {municipio}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Subseções 2 e 3: Pistas e Faixas exclusivas */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            {/* Pistas exclusivas do MOVE */}
+            <div className="rounded-xl bg-slate-50/70 border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+                <Bus className="w-4 h-4 text-blue-700 shrink-0" />
+                <h4 className="text-sm font-bold text-slate-800">
+                  Pistas exclusivas do MOVE
+                </h4>
+              </div>
+              <ul className="space-y-2 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+                {PISTAS_EXCLUSIVAS_MOVE.map((via) => (
+                  <li key={via} className="flex items-start gap-2">
+                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0" />
+                    <span>{via}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Faixas exclusivas do transporte coletivo por ônibus */}
+            <div className="rounded-xl bg-slate-50/70 border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+                <Bus className="w-4 h-4 text-slate-700 shrink-0" />
+                <h4 className="text-sm font-bold text-slate-800">
+                  Faixas exclusivas do transporte coletivo por ônibus
+                </h4>
+              </div>
+              <ul className="space-y-2 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+                {FAIXAS_EXCLUSIVAS_ONIBUS.map((via) => (
+                  <li key={via} className="flex items-start gap-2">
+                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0" />
+                    <span>{via}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };
