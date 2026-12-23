@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { ActiveTab, EquipmentRecord, FilterState } from './types';
 import { fetchEquipmentData, parseBRDate } from './services/dataService';
+import { DEFAULT_TAB, getPathForTab, normalizePathname, resolveTabFromPath } from './utils/routes';
 import { Header } from './components/Header';
 import { FilterBar } from './components/FilterBar';
 import { MapView, MapViewHandle, isValidLatLng } from './components/MapView';
@@ -81,7 +82,38 @@ export default function App() {
   const [lastUpdated, setLastUpdated] = useState<Date | undefined>(undefined);
   const [isOfflineData, setIsOfflineData] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('mapa');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(() => {
+    if (typeof window === 'undefined') return DEFAULT_TAB;
+    return resolveTabFromPath(window.location.pathname).tab;
+  });
+
+  const setActiveTab = useCallback((tab: ActiveTab) => {
+    setActiveTabState(tab);
+    if (typeof window === 'undefined') return;
+    const nextPath = getPathForTab(tab);
+    const currentPath = normalizePathname(window.location.pathname);
+    if (currentPath !== nextPath) {
+      window.history.pushState({ tab }, '', nextPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    const { isKnownRoute } = resolveTabFromPath(window.location.pathname);
+    if (!isKnownRoute) {
+      window.history.replaceState({ tab: DEFAULT_TAB }, '', '/');
+    }
+
+    const handlePopState = () => {
+      const { tab, isKnownRoute: known } = resolveTabFromPath(window.location.pathname);
+      setActiveTabState(tab);
+      if (!known) {
+        window.history.replaceState({ tab: DEFAULT_TAB }, '', '/');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
   const [isInterrupcoesAuthorized, setIsInterrupcoesAuthorized] = useState<boolean>(
     () => sessionStorage.getItem('geapi_interrupcoes_auth') === 'GEAPI_INTERRUPCOES_AUTHORIZED'
   );

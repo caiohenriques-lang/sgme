@@ -6,15 +6,25 @@ export interface VersionRelease {
   changes: string[];
 }
 
-export const APP_VERSION = 'v3.7.126';
+export const APP_VERSION = 'v3.7.127';
 export const BUILD_DATE = '23/12/2026';
 
 export const VERSION_HISTORY: VersionRelease[] = [
   {
+    version: 'v3.7.127',
+    date: '23/12/2026',
+    tag: 'URLs Compartilháveis por Módulo',
+    isLatest: true,
+    changes: [
+      'Roteamento por Módulo via History API (src/utils/routes.ts, src/App.tsx): Criadas URLs individuais e compartilháveis sem dependências extras para todos os módulos ativos (/gestao-contratual, /monitoramento, /indicadores, /lista-equipamentos, /relatorios, /afericoes, /registro-objeto, /controle-oficios, /bhdigital e /legislacao), mantendo / abrindo o módulo padrão (mapa).',
+      'Acesso Direto e Histórico: A aba inicial é resolvida diretamente da URL antes da primeira renderização (sem passar pelo módulo padrão), com suporte a F5, abertura em nova aba, botões Voltar/Avançar (popstate) e redirecionamento seguro de rotas inválidas para /.',
+      'Preservação Integral: Mantida proteção por senha nos módulos Gestão Contratual, Controle de Aferições e Controle de Ofícios, layout desktop/mobile intacto, filtros, fontes de dados e vercel.json (com /api/* preservado sem interceptação pelo SPA).'
+    ]
+  },
+  {
     version: 'v3.7.126',
     date: '23/12/2026',
     tag: 'Chips Compactos de Municípios no Quadro de Táxis',
-    isLatest: true,
     changes: [
       'Compactação Visual em Legislação (src/components/LegislacaoView.tsx): Substituídos os cards grandes dos municípios por chips compactos em fluxo responsivo (flex-wrap), mantendo Belo Horizonte discretamente destacado com badge "Sistema Municipal", removendo a repetição "Município conveniado" em cada chip e reduzindo o espaçamento vertical da seção, sem alterar conteúdos, links ou listas de vias.'
     ]
